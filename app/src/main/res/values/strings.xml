@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">MS Player</string>
+    <string name="nav_video">Video</string>
+    <string name="nav_music">Music</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_settings">Me</string>
+
+    <string name="video_library_title">Video Library</string>
+    <string name="music_library_title">Music Studio</string>
+    <string name="tools_hub_title">Stream &amp; Tools</string>
+    <string name="settings_title">Me &amp; Settings</string>
+
+    <string name="action_import_videos">Import Videos</string>
+    <string name="action_open_folder">Scan Folder</string>
+    <string name="action_import_audio">Import Audio</string>
+    <string name="action_private_vault">Private Vault</string>
+    <string name="action_play_stream">Play Network URL</string>
+    <string name="action_resume_watching">Resume Watching</string>
+    <string name="action_equalizer">Audio Equalizer</string>
+    <string name="action_converter">Video to Audio</string>
+    <string name="action_transfer">Offline Transfer</string>
+    <string name="action_downloads">Download Manager</string>
+    <string name="action_cast">Cast to TV</string>
+
+    <string name="empty_videos_title">Your Cinema Library Awaits</string>
+    <string name="empty_videos_subtitle">Import local HD/4K videos via Android Photo Picker, scan a folder, or launch an instant HLS/MP4 stream.</string>
+    <string name="empty_music_title">No Local Audio Tracks Yet</string>
+    <string name="empty_music_subtitle">Import MP3, FLAC, WAV, AAC, or M4A tracks, or extract audio directly from any video.</string>
+    <string name="empty_vault_title">Private Vault is Empty</string>
+    <string name="empty_vault_subtitle">Hide sensitive videos inside your PIN &amp; Biometric protected encrypted vault.</string>
+</resources>

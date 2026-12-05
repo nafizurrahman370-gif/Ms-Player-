@@ -1,0 +1,6 @@
+{
+  "name": "MS Player",
+  "description": "High-performance HD/4K video and music player with Media3/ExoPlayer, gesture controls, subtitle engine, 5-band equalizer, audio extractor, private vault, PiP, and network streaming.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
