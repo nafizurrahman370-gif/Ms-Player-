@@ -387,6 +387,7 @@ private fun requiredAppPermissions(): Array<String> {
         perms.add(Manifest.permission.READ_MEDIA_VIDEO)
         perms.add(Manifest.permission.READ_MEDIA_AUDIO)
         perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        perms.add(Manifest.permission.NEARBY_WIFI_DEVICES)
     } else {
         perms.add(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
