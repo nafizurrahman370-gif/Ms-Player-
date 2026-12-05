@@ -1,8 +1,10 @@
-name: Build MS Player APK
+name: Build & Publish MS Player APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - "main"
+      - "master"
     tags:
       - "v*"
   workflow_dispatch:
@@ -18,11 +20,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
+
+      - name: Accept Android SDK Licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          fi
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -50,32 +60,43 @@ jobs:
             chmod +x ./gradlew
           fi
           if [ -x "./gradlew" ] && ./gradlew --version >/dev/null 2>&1; then
-            ./gradlew assembleDebug
+            ./gradlew assembleDebug --no-daemon --stacktrace
           else
-            gradle assembleDebug
+            gradle assembleDebug --no-daemon --stacktrace
           fi
 
       - name: Prepare Release APK
         run: |
           mkdir -p release-apk
           APK_FILE=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "Error: No APK generated in app/build/outputs/apk/debug"
+            exit 1
+          fi
           cp "$APK_FILE" release-apk/MS-Player-v2.0.0.apk
+          ls -lh release-apk/MS-Player-v2.0.0.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MS-Player-APK
+          name: MS-Player-APK-build-${{ github.run_number }}
           path: release-apk/MS-Player-v2.0.0.apk
 
-      - name: Publish APK to GitHub Releases
+      - name: Publish Latest APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v2.0.0' }}
-          name: MS Player v2.0.0
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v2.0.0-build.{0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          name: MS Player v2.0.0 (Build ${{ github.run_number }})
           body: |
             Automated Android APK build for **MS Player v2.0.0** (Developed by Musfikur07).
-            Download `MS-Player-v2.0.0.apk` below to install on Android 7.0+.
-          files: release-apk/MS-Player-v2.0.0.apk
-          make_latest: true
+            - Commit: `${{ github.sha }}`
+            - Includes Auto-Rotate, Light/Dark/System Theme System, Liquid Glass UI, Private Vault, and Media3/ExoPlayer.
+
+            Download **`MS-Player-v2.0.0.apk`** below to install on Android 7.0+ (API 24+).
+          files: |
+            release-apk/MS-Player-v2.0.0.apk
+          make_latest: 'true'
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
