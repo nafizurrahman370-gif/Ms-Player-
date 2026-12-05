@@ -227,8 +227,19 @@ fun SettingsTabScreen(
                 }
 
                 Spacer(Modifier.height(14.dp))
+                SettingsToggleRow(
+                    title = "Auto-Rotate Screen",
+                    subtitle = "Automatically rotate between portrait and landscape using device sensors",
+                    checked = prefs.orientationPreference == OrientationPreference.AUTO,
+                    onCheckedChange = { enabled ->
+                        viewModel.setOrientationPreference(
+                            if (enabled) OrientationPreference.AUTO else OrientationPreference.PORTRAIT
+                        )
+                    }
+                )
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Video Screen Orientation",
+                    text = "Screen Orientation Mode",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )

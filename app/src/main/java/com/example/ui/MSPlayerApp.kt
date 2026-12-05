@@ -1,7 +1,9 @@
 package com.example.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -83,6 +85,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.MediaType
+import com.example.data.model.OrientationPreference
 import com.example.ui.components.FloatingVideoOverlay
 import com.example.ui.components.LiquidAuroraBackdrop
 import com.example.ui.components.LiquidGlassCard
@@ -149,6 +152,18 @@ fun MSPlayerApp(
 
     LaunchedEffect(prefs.highRefreshRatePreferred) {
         onHighRefreshRatePreferenceChanged(prefs.highRefreshRatePreferred)
+    }
+
+    // Apply app-wide Auto-Rotate when browsing tabs (full-screen video player manages its own override)
+    LaunchedEffect(prefs.orientationPreference, isFullScreenVideoOpen) {
+        val activity = context as? Activity ?: return@LaunchedEffect
+        if (!isFullScreenVideoOpen) {
+            activity.requestedOrientation = when (prefs.orientationPreference) {
+                OrientationPreference.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                OrientationPreference.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                OrientationPreference.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            }
+        }
     }
 
     LaunchedEffect(Unit) {

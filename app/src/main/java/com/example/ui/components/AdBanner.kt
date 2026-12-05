@@ -54,32 +54,37 @@ fun AdBanner(
     }
 
     val context = LocalContext.current
+    val canLoadLiveSdk = remember(context) { AdConfig.shouldInitializeAdMobSdk(context) }
     var adLoaded by remember(placementTag) { mutableStateOf(false) }
     var adFailed by remember(placementTag) { mutableStateOf(false) }
 
-    val adView = remember(context, placementTag) {
-        runCatching {
-            AdView(context).apply {
-                setAdSize(AdSize.BANNER)
-                adUnitId = AdConfig.TEST_BANNER_AD_UNIT_ID
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                adListener = object : AdListener() {
-                    override fun onAdLoaded() {
-                        adLoaded = true
-                        adFailed = false
-                    }
+    val adView = remember(context, placementTag, canLoadLiveSdk) {
+        if (!canLoadLiveSdk) {
+            null
+        } else {
+            runCatching {
+                AdView(context).apply {
+                    setAdSize(AdSize.BANNER)
+                    adUnitId = AdConfig.TEST_BANNER_AD_UNIT_ID
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    adListener = object : AdListener() {
+                        override fun onAdLoaded() {
+                            adLoaded = true
+                            adFailed = false
+                        }
 
-                    override fun onAdFailedToLoad(error: LoadAdError) {
-                        adLoaded = false
-                        adFailed = true
+                        override fun onAdFailedToLoad(error: LoadAdError) {
+                            adLoaded = false
+                            adFailed = true
+                        }
                     }
+                    loadAd(AdRequest.Builder().build())
                 }
-                loadAd(AdRequest.Builder().build())
-            }
-        }.getOrNull()
+            }.getOrNull()
+        }
     }
 
     DisposableEffect(adView) {
@@ -128,7 +133,7 @@ fun AdBanner(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = if (adFailed) "AdMob Banner Slot (Test Mode)" else "Loading AdMob Test Banner...",
+                            text = if (!canLoadLiveSdk || adFailed) "AdMob Banner Slot (Test Mode)" else "Loading AdMob Test Banner...",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

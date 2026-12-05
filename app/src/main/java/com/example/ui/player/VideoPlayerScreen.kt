@@ -66,6 +66,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.ScreenLockLandscape
+import androidx.compose.material.icons.filled.ScreenLockPortrait
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
@@ -116,6 +118,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -154,7 +159,7 @@ fun VideoPlayerScreen(
 
     var controlsVisible by remember { mutableStateOf(true) }
     var isScreenLocked by remember { mutableStateOf(false) }
-    var isRotationLocked by remember { mutableStateOf(prefs.orientationPreference != OrientationPreference.AUTO) }
+    var rotationMode by remember(prefs.orientationPreference) { mutableStateOf(prefs.orientationPreference) }
     var isNightMode by remember { mutableStateOf(false) }
     var aspectMode by remember { mutableStateOf(AspectRatioMode.FIT) }
     var zoomScale by remember { mutableFloatStateOf(1f) }
@@ -194,17 +199,30 @@ fun VideoPlayerScreen(
         onClose(false)
     }
 
-    // Keep screen on & apply orientation preference while video is playing
-    DisposableEffect(prefs.orientationPreference) {
+    // Keep screen on, hide system bars immersively, & apply real sensor Auto-Rotate while video plays
+    DisposableEffect(rotationMode) {
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        when (prefs.orientationPreference) {
-            OrientationPreference.LANDSCAPE -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            OrientationPreference.PORTRAIT -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            OrientationPreference.AUTO -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        activity?.requestedOrientation = when (rotationMode) {
+            OrientationPreference.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            OrientationPreference.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            OrientationPreference.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        }
+        val window = activity?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, rootView)
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose {
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            if (window != null) {
+                WindowCompat.getInsetsController(window, rootView).show(WindowInsetsCompat.Type.systemBars())
+            }
+            activity?.requestedOrientation = when (prefs.orientationPreference) {
+                OrientationPreference.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                OrientationPreference.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                OrientationPreference.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            }
         }
     }
 
@@ -854,19 +872,33 @@ fun VideoPlayerScreen(
                             )
                         }
                         item {
+                            val rotateIcon = when (rotationMode) {
+                                OrientationPreference.AUTO -> Icons.Filled.ScreenRotation
+                                OrientationPreference.LANDSCAPE -> Icons.Filled.ScreenLockLandscape
+                                OrientationPreference.PORTRAIT -> Icons.Filled.ScreenLockPortrait
+                            }
+                            val rotateLabel = when (rotationMode) {
+                                OrientationPreference.AUTO -> "Auto Rotate"
+                                OrientationPreference.LANDSCAPE -> "Landscape"
+                                OrientationPreference.PORTRAIT -> "Portrait"
+                            }
                             PlayerToolPill(
-                                icon = Icons.Filled.ScreenRotation,
-                                label = if (isRotationLocked) "Locked" else "Rotate",
-                                active = isRotationLocked,
+                                icon = rotateIcon,
+                                label = rotateLabel,
+                                active = rotationMode == OrientationPreference.AUTO,
                                 onClick = {
-                                    activity?.let { act ->
-                                        isRotationLocked = !isRotationLocked
-                                        act.requestedOrientation = if (isRotationLocked) {
-                                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                        } else {
-                                            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                        }
+                                    rotationMode = when (rotationMode) {
+                                        OrientationPreference.AUTO -> OrientationPreference.LANDSCAPE
+                                        OrientationPreference.LANDSCAPE -> OrientationPreference.PORTRAIT
+                                        OrientationPreference.PORTRAIT -> OrientationPreference.AUTO
                                     }
+                                    viewModel.emitMessage(
+                                        when (rotationMode) {
+                                            OrientationPreference.AUTO -> "Auto-Rotate enabled (Sensor)"
+                                            OrientationPreference.LANDSCAPE -> "Locked to Landscape"
+                                            OrientationPreference.PORTRAIT -> "Locked to Portrait"
+                                        }
+                                    )
                                 },
                                 tag = "tool_rotate"
                             )
