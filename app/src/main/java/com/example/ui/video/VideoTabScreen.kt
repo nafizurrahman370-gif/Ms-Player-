@@ -15,6 +15,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -129,6 +130,7 @@ fun VideoTabScreen(
     var showSearchBar by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
     var showCleanerSheet by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<MediaItemEntity?>(null) }
     var renameDraft by remember { mutableStateOf("") }
     var playlistTarget by remember { mutableStateOf<MediaItemEntity?>(null) }
@@ -190,151 +192,212 @@ fun VideoTabScreen(
 
     val isSelectionMode = uiState.selectedIds.isNotEmpty()
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // Non-intrusive compliant AdMob banner at top of Video tab
-        AdBanner(consentAccepted = prefs.adConsentAccepted, placementTag = "video_top")
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isWideScreen = maxWidth >= 600.dp
+        val gridColumns = when {
+            maxWidth >= 900.dp -> 4
+            maxWidth >= 600.dp -> 3
+            else -> 2
+        }
 
-        // Top Header or Batch Selection Action Bar
-        if (isSelectionMode) {
-            LiquidGlassCard(
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-            ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Non-intrusive compliant AdMob banner at top of Video tab
+            AdBanner(consentAccepted = prefs.adConsentAccepted, placementTag = "video_top")
+
+            // Top Header or Batch Selection Action Bar
+            if (isSelectionMode) {
+                LiquidGlassCard(
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        IconButton(onClick = { viewModel.clearSelection() }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Cancel selection")
+                        }
+                        Text(
+                            text = "${uiState.selectedIds.size} selected",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = {
+                                val selected = videos.filter { it.id in uiState.selectedIds }
+                                viewModel.hideItemsToVault(selected)
+                            },
+                            modifier = Modifier.testTag("batch_vault_button")
+                        ) {
+                            Icon(Icons.Filled.Lock, contentDescription = "Move to Private Vault")
+                        }
+                        IconButton(
+                            onClick = {
+                                val first = videos.firstOrNull { it.id in uiState.selectedIds }
+                                if (first != null) {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = first.mimeType
+                                        putExtra(Intent.EXTRA_STREAM, viewModel.mediaRepository.getShareableUri(first))
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Share Video"))
+                                }
+                            },
+                            modifier = Modifier.testTag("batch_share_button")
+                        ) {
+                            Icon(Icons.Filled.Share, contentDescription = "Share selected")
+                        }
+                        IconButton(
+                            onClick = { viewModel.moveSelectedVideosToTrash() },
+                            modifier = Modifier.testTag("batch_delete_button")
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Move selected to Recently Deleted")
+                        }
+                    }
+                }
+            } else {
+                // Clean, responsive header with zero video/folder counter clutter
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    IconButton(onClick = { viewModel.clearSelection() }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Cancel selection")
+                    if (uiState.selectedFolder != null) {
+                        IconButton(onClick = { viewModel.selectFolder(null) }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to folders")
+                        }
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_ms_custom_logo),
+                            contentDescription = "MS Player Logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                        )
+                        Spacer(Modifier.width(10.dp))
                     }
-                    Text(
-                        text = "${uiState.selectedIds.size} selected",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = {
-                            val selected = videos.filter { it.id in uiState.selectedIds }
-                            viewModel.hideItemsToVault(selected)
-                        },
-                        modifier = Modifier.testTag("batch_vault_button")
-                    ) {
-                        Icon(Icons.Filled.Lock, contentDescription = "Move to Private Vault")
-                    }
-                    IconButton(
-                        onClick = {
-                            val first = videos.firstOrNull { it.id in uiState.selectedIds }
-                            if (first != null) {
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = first.mimeType
-                                    putExtra(Intent.EXTRA_STREAM, viewModel.mediaRepository.getShareableUri(first))
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(shareIntent, "Share Video"))
-                            }
-                        },
-                        modifier = Modifier.testTag("batch_share_button")
-                    ) {
-                        Icon(Icons.Filled.Share, contentDescription = "Share selected")
-                    }
-                    IconButton(
-                        onClick = { viewModel.moveSelectedVideosToTrash() },
-                        modifier = Modifier.testTag("batch_delete_button")
-                    ) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Move selected to Recently Deleted")
-                    }
-                }
-            }
-        } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                if (uiState.selectedFolder != null) {
-                    IconButton(onClick = { viewModel.selectFolder(null) }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to folders")
-                    }
-                } else {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_ms_custom_logo),
-                        contentDescription = "MS Player Logo",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                    )
-                    Spacer(Modifier.width(10.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = uiState.selectedFolder ?: "Videos",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = "${visibleVideos.size} videos • ${folders.size} folders",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
 
-                IconButton(
-                    onClick = {
-                        if (hasVideoPermission) viewModel.scanDeviceLibrary(silent = false)
-                        else onRequestAllPermissions()
-                    },
-                    modifier = Modifier.testTag("video_auto_refresh_button")
-                ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh device videos")
-                }
-                IconButton(
-                    onClick = { showSearchBar = !showSearchBar },
-                    modifier = Modifier.testTag("video_search_toggle")
-                ) {
-                    Icon(Icons.Filled.Search, contentDescription = "Search videos")
-                }
-                IconButton(
-                    onClick = { viewModel.setVideoGridView(!prefs.videoGridView) },
-                    modifier = Modifier.testTag("video_grid_list_toggle")
-                ) {
-                    Icon(
-                        imageVector = if (prefs.videoGridView) Icons.Filled.ViewAgenda else Icons.Filled.GridView,
-                        contentDescription = if (prefs.videoGridView) "Switch to List view" else "Switch to Grid view"
-                    )
-                }
-                IconButton(
-                    onClick = { viewModel.toggleFolderView(!uiState.isFolderView) },
-                    modifier = Modifier.testTag("video_view_mode_toggle")
-                ) {
-                    Icon(
-                        imageVector = if (uiState.isFolderView) Icons.Filled.ViewList else Icons.Filled.Folder,
-                        contentDescription = if (uiState.isFolderView) "Switch to All Videos" else "Switch to Folders"
-                    )
-                }
-                IconButton(
-                    onClick = { showSortSheet = true },
-                    modifier = Modifier.testTag("video_sort_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort videos")
-                }
-                IconButton(
-                    onClick = { viewModel.openPrivateVault() },
-                    modifier = Modifier.testTag("video_vault_shortcut")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Lock,
-                        contentDescription = "Open Private Vault",
-                        tint = MaterialTheme.colorScheme.secondary
-                    )
+                    IconButton(
+                        onClick = { showSearchBar = !showSearchBar },
+                        modifier = Modifier.testTag("video_search_toggle")
+                    ) {
+                        Icon(Icons.Filled.Search, contentDescription = "Search videos")
+                    }
+                    IconButton(
+                        onClick = { viewModel.setVideoGridView(!prefs.videoGridView) },
+                        modifier = Modifier.testTag("video_grid_list_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (prefs.videoGridView) Icons.Filled.ViewAgenda else Icons.Filled.GridView,
+                            contentDescription = if (prefs.videoGridView) "Switch to List view" else "Switch to Grid view"
+                        )
+                    }
+                    if (isWideScreen) {
+                        IconButton(
+                            onClick = { viewModel.toggleFolderView(!uiState.isFolderView) },
+                            modifier = Modifier.testTag("video_view_mode_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.isFolderView) Icons.Filled.ViewList else Icons.Filled.Folder,
+                                contentDescription = if (uiState.isFolderView) "Switch to All Videos" else "Switch to Folders"
+                            )
+                        }
+                        IconButton(
+                            onClick = { showSortSheet = true },
+                            modifier = Modifier.testTag("video_sort_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort videos")
+                        }
+                        IconButton(
+                            onClick = {
+                                if (hasVideoPermission) viewModel.scanDeviceLibrary(silent = false)
+                                else onRequestAllPermissions()
+                            },
+                            modifier = Modifier.testTag("video_auto_refresh_button")
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh device videos")
+                        }
+                        IconButton(
+                            onClick = { viewModel.openPrivateVault() },
+                            modifier = Modifier.testTag("video_vault_shortcut")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = "Open Private Vault",
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    } else {
+                        Box {
+                            IconButton(
+                                onClick = { showOverflowMenu = true },
+                                modifier = Modifier.testTag("video_more_actions_button")
+                            ) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "More video options")
+                            }
+                            DropdownMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(if (uiState.isFolderView) "All Videos View" else "Folders View") },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (uiState.isFolderView) Icons.Filled.ViewList else Icons.Filled.Folder,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        viewModel.toggleFolderView(!uiState.isFolderView)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Sort Videos") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        showSortSheet = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Rescan Device") },
+                                    leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        if (hasVideoPermission) viewModel.scanDeviceLibrary(silent = false)
+                                        else onRequestAllPermissions()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Private Vault") },
+                                    leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        viewModel.openPrivateVault()
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
-        }
 
         // Collapsible Search Input
         AnimatedVisibility(
@@ -594,7 +657,7 @@ fun VideoTabScreen(
                                         .fillMaxSize()
                                         .background(
                                             Brush.verticalGradient(
-                                                listOf(Color.Transparent, MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f))
+                                                listOf(Color.Transparent, Color(0xFF090B10).copy(alpha = 0.88f))
                                             )
                                         )
                                 )
@@ -644,13 +707,13 @@ fun VideoTabScreen(
                     }
                 }
             } else if (prefs.videoGridView) {
-                val rows = filteredVideos.chunked(2)
-                items(rows, key = { pair -> pair.joinToString("_") { it.id.toString() } }) { pair ->
+                val rows = filteredVideos.chunked(gridColumns)
+                items(rows, key = { rowItems -> rowItems.joinToString("_") { it.id.toString() } }) { rowItems ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth().animateItem()
                     ) {
-                        pair.forEach { video ->
+                        rowItems.forEach { video ->
                             val selected = video.id in uiState.selectedIds
                             VideoGridCard(
                                 item = video,
@@ -666,7 +729,9 @@ fun VideoTabScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        repeat(gridColumns - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             } else {
@@ -696,6 +761,7 @@ fun VideoTabScreen(
                     )
                 }
             }
+        }
         }
     }
 

@@ -177,7 +177,7 @@ fun HomeTabScreen(
                 .fillMaxSize()
                 .testTag("home_tab_list")
         ) {
-            // Top Brand Bar
+            // Top Brand Bar (clean, responsive, zero broken counters)
             item(key = "home_header") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -186,32 +186,28 @@ fun HomeTabScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_ms_custom_logo),
                             contentDescription = "MS Player Logo",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(40.dp)
                                 .clip(RoundedCornerShape(12.dp))
                         )
                         Spacer(Modifier.width(10.dp))
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "MS Player",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                FormatBadge(text = "2.0")
-                            }
-                            Text(
-                                text = "${visibleVideos.size} videos • ${visibleAudios.size} songs",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "MS Player",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        FormatBadge(text = "2.0")
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -346,7 +342,7 @@ fun HomeTabScreen(
                     }
                 }
             } else {
-                // Quick Access Chips
+                // Quick Access Navigation Tiles (no broken numeric counters)
                 item(key = "home_quick_access") {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -356,21 +352,18 @@ fun HomeTabScreen(
                     ) {
                         QuickAccessTile(
                             label = "Videos",
-                            count = visibleVideos.size.toString(),
                             icon = Icons.Filled.VideoLibrary,
                             modifier = Modifier.weight(1f).testTag("quick_videos"),
                             onClick = { viewModel.selectTab(MainTab.VIDEOS) }
                         )
                         QuickAccessTile(
                             label = "Music",
-                            count = visibleAudios.size.toString(),
                             icon = Icons.Filled.MusicNote,
                             modifier = Modifier.weight(1f).testTag("quick_music"),
                             onClick = { viewModel.selectTab(MainTab.MUSIC) }
                         )
                         QuickAccessTile(
                             label = "Folders",
-                            count = visibleVideos.map { it.folderName }.distinct().size.toString(),
                             icon = Icons.Filled.Folder,
                             modifier = Modifier.weight(1f).testTag("quick_folders"),
                             onClick = {
@@ -380,7 +373,6 @@ fun HomeTabScreen(
                         )
                         QuickAccessTile(
                             label = "Vault",
-                            count = "AES",
                             icon = Icons.Filled.Lock,
                             modifier = Modifier.weight(1f).testTag("quick_vault"),
                             onClick = { viewModel.openPrivateVault() }
@@ -679,7 +671,6 @@ fun HomeTabScreen(
 @Composable
 private fun QuickAccessTile(
     label: String,
-    count: String,
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -697,7 +688,7 @@ private fun QuickAccessTile(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
             ) {
@@ -713,13 +704,8 @@ private fun QuickAccessTile(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-            Text(
-                text = count,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

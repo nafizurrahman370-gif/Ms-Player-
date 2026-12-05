@@ -18,6 +18,8 @@ import com.example.data.model.OrientationPreference
 import com.example.data.model.PlayerPreferences
 import com.example.data.model.SubtitleConfig
 import com.example.data.model.VaultLockType
+import com.msplayer.shared.SharedThemeResolver
+import com.msplayer.shared.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
@@ -30,6 +32,7 @@ private val Context.msPrefsDataStore: DataStore<Preferences> by preferencesDataS
 class PreferencesRepository(private val context: Context) {
 
     private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val DARK_THEME = booleanPreferencesKey("dark_theme")
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
         val VIDEO_GRID_VIEW = booleanPreferencesKey("video_grid_view")
@@ -61,8 +64,13 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val preferencesFlow: Flow<PlayerPreferences> = context.msPrefsDataStore.data.map { prefs ->
+        val resolvedMode = SharedThemeResolver.parseThemeMode(
+            raw = prefs[Keys.THEME_MODE],
+            legacyDarkTheme = prefs[Keys.DARK_THEME]
+        )
         PlayerPreferences(
-            darkTheme = prefs[Keys.DARK_THEME] ?: true,
+            themeMode = resolvedMode,
+            darkTheme = resolvedMode != ThemeMode.LIGHT,
             accentPalette = runCatching {
                 AccentPalette.valueOf(prefs[Keys.ACCENT_PALETTE] ?: AccentPalette.CYAN.name)
             }.getOrDefault(AccentPalette.CYAN),
@@ -103,8 +111,17 @@ class PreferencesRepository(private val context: Context) {
         )
     }
 
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.msPrefsDataStore.edit {
+            it[Keys.THEME_MODE] = mode.name
+            if (mode != ThemeMode.SYSTEM) {
+                it[Keys.DARK_THEME] = (mode == ThemeMode.DARK)
+            }
+        }
+    }
+
     suspend fun setDarkTheme(enabled: Boolean) {
-        context.msPrefsDataStore.edit { it[Keys.DARK_THEME] = enabled }
+        setThemeMode(if (enabled) ThemeMode.DARK else ThemeMode.LIGHT)
     }
 
     suspend fun setAccentPalette(palette: AccentPalette) {

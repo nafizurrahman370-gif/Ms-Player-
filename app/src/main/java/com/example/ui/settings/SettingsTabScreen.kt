@@ -28,15 +28,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Palette
@@ -85,6 +89,7 @@ import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassPill
 import com.example.util.FormatUtils
 import com.example.viewmodel.MSPlayerViewModel
+import com.msplayer.shared.ThemeMode
 import kotlin.math.roundToInt
 
 private const val DEV_HANDLE = "Musfikur07"
@@ -104,11 +109,23 @@ fun SettingsTabScreen(
     val hasVideoPermission by viewModel.hasVideoPermission.collectAsStateWithLifecycle()
     val hasAudioPermission by viewModel.hasAudioPermission.collectAsStateWithLifecycle()
 
+    var showThemeSelectionScreen by remember { mutableStateOf(false) }
     var showDeveloperModal by remember { mutableStateOf(false) }
     var showPrivacyPolicyModal by remember { mutableStateOf(false) }
     var showLicensesModal by remember { mutableStateOf(false) }
     var showContactModal by remember { mutableStateOf(false) }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
+
+    if (showThemeSelectionScreen) {
+        ThemeSelectionScreen(
+            selectedMode = prefs.themeMode,
+            selectedAccent = prefs.accentPalette,
+            onSelectThemeMode = viewModel::setThemeMode,
+            onSelectAccent = viewModel::setAccentPalette,
+            onBack = { showThemeSelectionScreen = false }
+        )
+        return
+    }
 
     LaunchedEffect(Unit) {
         viewModel.refreshCacheSize()
@@ -156,7 +173,7 @@ fun SettingsTabScreen(
                             FormatBadge(text = "v2.0.0")
                         }
                         Text(
-                            text = "${videos.size} videos • ${audios.size} songs • ${vaultItems.size} encrypted in Vault",
+                            text = "Native HD/4K Video & Hi-Res Audio Player",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -295,12 +312,61 @@ fun SettingsTabScreen(
         // 2. APPEARANCE CATEGORY
         item(key = "cat_appearance") {
             SettingsCategoryCard(title = "Appearance", icon = Icons.Filled.Palette) {
-                SettingsToggleRow(
-                    title = "Dark Cinema Theme",
-                    subtitle = "AMOLED-friendly dark glass surface (recommended)",
-                    checked = prefs.darkTheme,
-                    onCheckedChange = viewModel::setDarkTheme
-                )
+                // Dedicated Theme Selection Screen entry point (Me -> Appearance -> Theme)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showThemeSelectionScreen = true }
+                        .padding(vertical = 8.dp, horizontal = 4.dp)
+                        .testTag("settings_open_theme_screen")
+                ) {
+                    Icon(
+                        imageVector = when (prefs.themeMode) {
+                            ThemeMode.LIGHT -> Icons.Filled.LightMode
+                            ThemeMode.DARK -> Icons.Filled.DarkMode
+                            ThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                        },
+                        contentDescription = "Theme",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "App Theme",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${prefs.themeMode.label} • Tap for full Theme Selection",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = "Open Theme Selection",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ThemeMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = prefs.themeMode == mode,
+                            onClick = { viewModel.setThemeMode(mode) },
+                            label = { Text(mode.label) },
+                            modifier = Modifier.testTag("settings_theme_chip_${mode.name.lowercase()}")
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = "Accent Color Palette",

@@ -37,6 +37,7 @@ import com.example.data.model.SubtitleTrackOption
 import com.example.data.model.VaultLockType
 import com.example.data.model.VideoMetadataDetails
 import com.example.data.repository.MediaRepository
+import com.msplayer.shared.ThemeMode
 import com.example.player.MSPlayerEngine
 import com.example.player.PlaybackUiState
 import com.example.player.SubtitleParser
@@ -956,6 +957,7 @@ class MSPlayerViewModel(application: Application) : AndroidViewModel(application
 
     // --- Settings Mutations ---
 
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
     fun setDarkTheme(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setDarkTheme(enabled) }
     fun setAccentPalette(palette: AccentPalette) = viewModelScope.launch { preferencesRepository.setAccentPalette(palette) }
     fun setVideoGridView(grid: Boolean) = viewModelScope.launch { preferencesRepository.setVideoGridView(grid) }

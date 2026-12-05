@@ -133,18 +133,14 @@ fun MusicTabScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Music Studio",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "${visibleAudios.size} tracks • ${playlists.size} playlists",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "Music Studio",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
             IconButton(
                 onClick = {
                     if (hasAudioPermission) viewModel.scanDeviceLibrary(silent = false)
@@ -161,45 +157,54 @@ fun MusicTabScreen(
             ) {
                 Icon(Icons.Filled.Equalizer, contentDescription = "Audio Equalizer", modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (eqState.enabled) "EQ: ${eqState.presetName}" else "EQ")
+                Text(
+                    text = if (eqState.enabled) "EQ: ${eqState.presetName}" else "EQ",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
-        // Gapless Queue + Shuffle + Repeat Control Strip
-        Row(
+        // Gapless Queue + Shuffle + Repeat Control Strip (horizontally scrollable for narrow phones)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
-            FilterChip(
-                selected = playbackState.shuffleEnabled,
-                onClick = { viewModel.toggleShuffle() },
-                leadingIcon = { Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Shuffle") },
-                modifier = Modifier.testTag("music_shuffle_chip")
-            )
-            FilterChip(
-                selected = playbackState.repeatMode != RepeatModeUi.OFF,
-                onClick = { viewModel.cycleRepeatMode() },
-                leadingIcon = {
-                    Icon(
-                        if (playbackState.repeatMode == RepeatModeUi.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                label = { Text(playbackState.repeatMode.label) },
-                modifier = Modifier.testTag("music_repeat_chip")
-            )
-            FilterChip(
-                selected = showQueueSheet,
-                onClick = { showQueueSheet = true },
-                leadingIcon = { Icon(Icons.Filled.QueueMusic, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Queue (${playbackState.audioQueue.size})") },
-                modifier = Modifier.testTag("music_queue_chip")
-            )
+            item {
+                FilterChip(
+                    selected = playbackState.shuffleEnabled,
+                    onClick = { viewModel.toggleShuffle() },
+                    leadingIcon = { Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Shuffle") },
+                    modifier = Modifier.testTag("music_shuffle_chip")
+                )
+            }
+            item {
+                FilterChip(
+                    selected = playbackState.repeatMode != RepeatModeUi.OFF,
+                    onClick = { viewModel.cycleRepeatMode() },
+                    leadingIcon = {
+                        Icon(
+                            if (playbackState.repeatMode == RepeatModeUi.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(playbackState.repeatMode.label) },
+                    modifier = Modifier.testTag("music_repeat_chip")
+                )
+            }
+            item {
+                FilterChip(
+                    selected = showQueueSheet,
+                    onClick = { showQueueSheet = true },
+                    leadingIcon = { Icon(Icons.Filled.QueueMusic, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Queue (${playbackState.audioQueue.size})") },
+                    modifier = Modifier.testTag("music_queue_chip")
+                )
+            }
         }
 
         // Sub-Tab Filter Row

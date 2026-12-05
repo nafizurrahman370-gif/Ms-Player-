@@ -1,0 +1,30 @@
+name: Build MS Player iOS (macOS)
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "iosApp/**"
+      - "shared/**"
+      - ".github/workflows/build-ios.yml"
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: xcodebuild -version
+
+      - name: Build MSPlayerIOSKit for iOS Simulator
+        working-directory: iosApp
+        run: |
+          xcodebuild \
+            -scheme MSPlayerIOSKit \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build

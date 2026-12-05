@@ -59,6 +59,11 @@ android {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
+  sourceSets {
+    getByName("main") {
+      kotlin.srcDirs("src/main/java", "../shared/src/commonMain/kotlin")
+    }
+  }
   buildFeatures {
     compose = true
     buildConfig = true

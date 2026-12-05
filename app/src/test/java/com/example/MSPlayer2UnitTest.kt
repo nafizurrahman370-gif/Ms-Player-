@@ -99,4 +99,39 @@ class MSPlayer2UnitTest {
         assertEquals("-5s", FormatUtils.formatSignedSeconds(-5_000L))
         assertNotNull(FormatUtils.formatFileSize(5_242_880L))
     }
+
+    @Test
+    fun `ThemeManager and SharedThemeResolver resolve Light, Dark, and System Default accurately`() {
+        assertFalse(com.example.ui.theme.ThemeManager.resolveDarkTheme(com.msplayer.shared.ThemeMode.LIGHT, systemInDarkTheme = true))
+        assertFalse(com.example.ui.theme.ThemeManager.resolveDarkTheme(com.msplayer.shared.ThemeMode.LIGHT, systemInDarkTheme = false))
+        assertTrue(com.example.ui.theme.ThemeManager.resolveDarkTheme(com.msplayer.shared.ThemeMode.DARK, systemInDarkTheme = false))
+        assertTrue(com.example.ui.theme.ThemeManager.resolveDarkTheme(com.msplayer.shared.ThemeMode.DARK, systemInDarkTheme = true))
+        assertTrue(com.example.ui.theme.ThemeManager.resolveDarkTheme(com.msplayer.shared.ThemeMode.SYSTEM, systemInDarkTheme = true))
+        assertFalse(com.example.ui.theme.ThemeManager.resolveDarkTheme(com.msplayer.shared.ThemeMode.SYSTEM, systemInDarkTheme = false))
+
+        // Persistence round-trip & legacy v1.0.1 boolean migration
+        assertEquals(com.msplayer.shared.ThemeMode.LIGHT, com.msplayer.shared.SharedThemeResolver.parseThemeMode("LIGHT", true))
+        assertEquals(com.msplayer.shared.ThemeMode.DARK, com.msplayer.shared.SharedThemeResolver.parseThemeMode("DARK", false))
+        assertEquals(com.msplayer.shared.ThemeMode.SYSTEM, com.msplayer.shared.SharedThemeResolver.parseThemeMode("SYSTEM", true))
+        assertEquals(com.msplayer.shared.ThemeMode.LIGHT, com.msplayer.shared.SharedThemeResolver.parseThemeMode(null, false))
+        assertEquals(com.msplayer.shared.ThemeMode.DARK, com.msplayer.shared.SharedThemeResolver.parseThemeMode(null, true))
+        assertEquals(com.msplayer.shared.ThemeMode.SYSTEM, com.msplayer.shared.SharedThemeResolver.parseThemeMode(null, null))
+
+        // Verify distinct light & dark color schemes and glass tokens across all 5 accent palettes
+        com.example.data.model.AccentPalette.entries.forEach { accent ->
+            val darkScheme = com.example.ui.theme.ThemeManager.colorScheme(isDark = true, accent = accent)
+            val lightScheme = com.example.ui.theme.ThemeManager.colorScheme(isDark = false, accent = accent)
+            assertNotEquals(darkScheme.background, lightScheme.background)
+            assertNotEquals(darkScheme.onSurface, lightScheme.onSurface)
+
+            val darkGlass = com.example.ui.theme.ThemeManager.glassColors(isDark = true, accent = accent)
+            val lightGlass = com.example.ui.theme.ThemeManager.glassColors(isDark = false, accent = accent)
+            assertTrue(darkGlass.isDark)
+            assertFalse(lightGlass.isDark)
+        }
+
+        // Verify shared cross-platform formatter matches Android FormatUtils
+        assertEquals("02:05", com.msplayer.shared.SharedMediaFormatter.formatDuration(125_000L))
+        assertEquals("4K UHD", com.msplayer.shared.SharedMediaFormatter.resolutionLabel(3840, 2160))
+    }
 }

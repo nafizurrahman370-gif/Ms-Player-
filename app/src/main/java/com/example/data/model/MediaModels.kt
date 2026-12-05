@@ -1,6 +1,9 @@
 package com.example.data.model
 
 import androidx.compose.runtime.Immutable
+import com.msplayer.shared.ThemeMode
+
+typealias AppThemeMode = ThemeMode
 
 enum class MediaType { VIDEO, AUDIO, STREAM }
 
@@ -163,6 +166,7 @@ data class OnlineSubtitleResult(
 
 @Immutable
 data class PlayerPreferences(
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val darkTheme: Boolean = true,
     val accentPalette: AccentPalette = AccentPalette.CYAN,
     val videoGridView: Boolean = false,

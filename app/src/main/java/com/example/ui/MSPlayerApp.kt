@@ -91,6 +91,7 @@ import com.example.ui.home.HomeTabScreen
 import com.example.ui.music.MusicTabScreen
 import com.example.ui.player.VideoPlayerScreen
 import com.example.ui.settings.SettingsTabScreen
+import com.example.ui.theme.LocalResolvedDarkTheme
 import com.example.ui.theme.MSPlayerTheme
 import com.example.ui.tools.ToolsTabScreen
 import com.example.ui.vault.PrivateVaultScreen
@@ -156,8 +157,9 @@ fun MSPlayerApp(
         }
     }
 
-    MSPlayerTheme(darkTheme = prefs.darkTheme, accentPalette = prefs.accentPalette) {
-        LiquidAuroraBackdrop(darkTheme = prefs.darkTheme) {
+    MSPlayerTheme(themeMode = prefs.themeMode, accentPalette = prefs.accentPalette) {
+        val isDark = LocalResolvedDarkTheme.current
+        LiquidAuroraBackdrop(darkTheme = isDark) {
             Box(modifier = Modifier.fillMaxSize()) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val useNavigationRail = maxWidth >= 600.dp
