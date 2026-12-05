@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -36,7 +37,9 @@ data class MediaItemEntity(
     val isFavorite: Boolean = false,
     val isHidden: Boolean = false,
     val isDownloaded: Boolean = false,
-    val externalSubtitleUri: String? = null
+    val externalSubtitleUri: String? = null,
+    @ColumnInfo(defaultValue = "0") val playCount: Int = 0,
+    @ColumnInfo(defaultValue = "0") val trashedAtMs: Long = 0L
 )
 
 @Entity(
@@ -82,7 +85,9 @@ data class VaultItemEntity(
     val sizeBytes: Long,
     val width: Int = 0,
     val height: Int = 0,
-    val hiddenAtMs: Long = System.currentTimeMillis()
+    val hiddenAtMs: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0") val isEncrypted: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val ivBase64: String = ""
 )
 
 @Entity(tableName = "download_tasks")
@@ -110,5 +115,26 @@ data class ConversionJobEntity(
     val progress: Float = 0f,
     val status: ConversionStatus = ConversionStatus.QUEUED,
     val errorMessage: String? = null,
+    val createdAtMs: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "transfer_history")
+data class TransferHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val direction: String, // "SEND" or "RECEIVE"
+    val fileName: String,
+    val sizeBytes: Long,
+    val peerAddress: String,
+    val status: String, // "COMPLETED", "CANCELLED", "FAILED"
+    val timestampMs: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "custom_eq_presets")
+data class CustomEqPresetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val bandLevelsCsv: String,
+    val bassBoost: Int = 0,
+    val virtualizer: Int = 0,
     val createdAtMs: Long = System.currentTimeMillis()
 )

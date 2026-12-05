@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -15,6 +16,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,28 +25,37 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,17 +71,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.model.MediaType
 import com.example.ui.components.FloatingVideoOverlay
 import com.example.ui.components.LiquidAuroraBackdrop
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.PersistentAudioMiniPlayer
+import com.example.ui.home.HomeTabScreen
 import com.example.ui.music.MusicTabScreen
 import com.example.ui.player.VideoPlayerScreen
 import com.example.ui.settings.SettingsTabScreen
@@ -95,6 +112,7 @@ fun MSPlayerApp(
     val isFullScreenVideoOpen by viewModel.isFullScreenVideoOpen.collectAsStateWithLifecycle()
     val isFloatingOverlayOpen by viewModel.isFloatingOverlayOpen.collectAsStateWithLifecycle()
     val isVaultOpen by viewModel.isVaultScreenOpen.collectAsStateWithLifecycle()
+    val isAppLockGateOpen by viewModel.isAppLockGateOpen.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var hasAutoRequestedPermissions by remember { mutableStateOf(false) }
@@ -138,7 +156,7 @@ fun MSPlayerApp(
         }
     }
 
-    MSPlayerTheme(darkTheme = prefs.darkTheme) {
+    MSPlayerTheme(darkTheme = prefs.darkTheme, accentPalette = prefs.accentPalette) {
         LiquidAuroraBackdrop(darkTheme = prefs.darkTheme) {
             Box(modifier = Modifier.fillMaxSize()) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -179,7 +197,6 @@ fun MSPlayerApp(
                                         )
                                     }
 
-                                    // Floating iPhone-style Liquid Glass Bottom Navigation Bar
                                     LiquidGlassBottomNavBar(
                                         activeTab = activeTab,
                                         onSelectTab = viewModel::selectTab
@@ -227,7 +244,11 @@ fun MSPlayerApp(
                                     label = "ms_tab_transition"
                                 ) { tab ->
                                     when (tab) {
-                                        MainTab.VIDEO -> VideoTabScreen(
+                                        MainTab.HOME -> HomeTabScreen(
+                                            viewModel = viewModel,
+                                            onRequestAllPermissions = requestAllPermissions
+                                        )
+                                        MainTab.VIDEOS -> VideoTabScreen(
                                             viewModel = viewModel,
                                             onRequestAllPermissions = requestAllPermissions
                                         )
@@ -235,8 +256,8 @@ fun MSPlayerApp(
                                             viewModel = viewModel,
                                             onRequestAllPermissions = requestAllPermissions
                                         )
-                                        MainTab.TOOLS -> ToolsTabScreen(viewModel = viewModel)
-                                        MainTab.SETTINGS -> SettingsTabScreen(
+                                        MainTab.FILES -> ToolsTabScreen(viewModel = viewModel)
+                                        MainTab.ME -> SettingsTabScreen(
                                             viewModel = viewModel,
                                             onRequestAllPermissions = requestAllPermissions
                                         )
@@ -303,6 +324,122 @@ fun MSPlayerApp(
                         onClose = { keepBgAudio -> viewModel.closeFullScreenPlayer(keepBgAudio) }
                     )
                 }
+
+                // Optional App Lock Gate
+                AnimatedVisibility(
+                    visible = isAppLockGateOpen,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    AppLockOverlay(
+                        biometricEnabled = prefs.vaultBiometricEnabled,
+                        onVerifySecret = { viewModel.verifyAppLockSecret(it) },
+                        onBiometricSuccess = { viewModel.unlockAppLockWithBiometric() }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppLockOverlay(
+    biometricEnabled: Boolean,
+    onVerifySecret: (String) -> Boolean,
+    onBiometricSuccess: () -> Unit
+) {
+    val context = LocalContext.current
+    var input by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+            .padding(24.dp)
+            .testTag("app_lock_overlay")
+    ) {
+        LiquidGlassCard(
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth()
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(24.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_ms_custom_logo),
+                    contentDescription = "MS Player Logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "MS Player Locked",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Enter your Vault credential to continue",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = {
+                        input = it
+                        errorText = null
+                    },
+                    label = { Text("PIN / Password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    isError = errorText != null,
+                    supportingText = errorText?.let { err -> { Text(err) } },
+                    modifier = Modifier.fillMaxWidth().testTag("app_lock_input")
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        if (!onVerifySecret(input)) {
+                            errorText = "Incorrect credential"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("app_lock_unlock_button")
+                ) {
+                    Text("Unlock MS Player")
+                }
+                if (biometricEnabled && context is FragmentActivity) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val executor = ContextCompat.getMainExecutor(context)
+                            val prompt = BiometricPrompt(
+                                context,
+                                executor,
+                                object : BiometricPrompt.AuthenticationCallback() {
+                                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                        onBiometricSuccess()
+                                    }
+                                }
+                            )
+                            val info = BiometricPrompt.PromptInfo.Builder()
+                                .setTitle("Unlock MS Player")
+                                .setSubtitle("Use biometrics to unlock")
+                                .setNegativeButtonText("Use PIN")
+                                .build()
+                            runCatching { prompt.authenticate(info) }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.Fingerprint, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Use Biometrics")
+                    }
+                }
             }
         }
     }
@@ -315,18 +452,18 @@ private fun LiquidGlassBottomNavBar(
 ) {
     LiquidGlassCard(
         shape = RoundedCornerShape(28.dp),
-        tintAlpha = 0.72f,
+        tintAlpha = 0.74f,
         borderWidth = 1.2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = 6.dp, vertical = 6.dp)
         ) {
             MainTab.entries.forEach { tab ->
                 val selected = activeTab == tab
@@ -348,7 +485,7 @@ private fun LiquidGlassBottomNavBar(
                             scaleX = scale
                             scaleY = scale
                         }
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(
                             if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                             else Color.Transparent
@@ -365,14 +502,15 @@ private fun LiquidGlassBottomNavBar(
                             contentDescription = tabLabel(tab),
                             tint = if (selected) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                         Text(
                             text = tabLabel(tab),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 }
@@ -386,6 +524,7 @@ private fun requiredAppPermissions(): Array<String> {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         perms.add(Manifest.permission.READ_MEDIA_VIDEO)
         perms.add(Manifest.permission.READ_MEDIA_AUDIO)
+        perms.add(Manifest.permission.READ_MEDIA_IMAGES)
         perms.add(Manifest.permission.POST_NOTIFICATIONS)
         perms.add(Manifest.permission.NEARBY_WIFI_DEVICES)
     } else {
@@ -406,15 +545,17 @@ private fun checkMediaPermissions(context: Context): Pair<Boolean, Boolean> {
 }
 
 private fun tabLabel(tab: MainTab): String = when (tab) {
-    MainTab.VIDEO -> "Video"
+    MainTab.HOME -> "Home"
+    MainTab.VIDEOS -> "Videos"
     MainTab.MUSIC -> "Music"
-    MainTab.TOOLS -> "Tools"
-    MainTab.SETTINGS -> "Me"
+    MainTab.FILES -> "Files"
+    MainTab.ME -> "Me"
 }
 
 private fun tabIcon(tab: MainTab, selected: Boolean) = when (tab) {
-    MainTab.VIDEO -> if (selected) Icons.Filled.VideoLibrary else Icons.Outlined.VideoLibrary
+    MainTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+    MainTab.VIDEOS -> if (selected) Icons.Filled.VideoLibrary else Icons.Outlined.VideoLibrary
     MainTab.MUSIC -> if (selected) Icons.Filled.MusicNote else Icons.Outlined.MusicNote
-    MainTab.TOOLS -> if (selected) Icons.Filled.Build else Icons.Outlined.Build
-    MainTab.SETTINGS -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
+    MainTab.FILES -> if (selected) Icons.Filled.Folder else Icons.Outlined.Folder
+    MainTab.ME -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
 }

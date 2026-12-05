@@ -20,11 +20,13 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import com.example.data.local.MediaItemEntity
 import com.example.data.model.AudioTrackOption
 import com.example.data.model.DecoderMode
 import com.example.data.model.EqBandUi
 import com.example.data.model.EqualizerState
 import com.example.data.model.MediaType
+import com.example.data.model.RepeatModeUi
 import com.example.data.model.SubtitleCue
 import com.example.data.model.SubtitleTrackOption
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +40,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+data class QueueEntry(
+    val id: Long,
+    val uri: String,
+    val title: String,
+    val artist: String,
+    val durationMs: Long
+)
 
 data class PlaybackUiState(
     val currentUri: String? = null,
@@ -60,6 +70,10 @@ data class PlaybackUiState(
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
     val isBackgroundAudioMode: Boolean = false,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: RepeatModeUi = RepeatModeUi.OFF,
+    val audioQueue: List<QueueEntry> = emptyList(),
+    val currentQueueIndex: Int = -1,
     val errorMessage: String? = null
 )
 
@@ -68,7 +82,8 @@ class MSPlayerEngine(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private var _exoPlayer: ExoPlayer = buildExoPlayer(DecoderMode.HW_PLUS)
+    private var handleAudioFocus: Boolean = true
+    private var _exoPlayer: ExoPlayer = buildExoPlayer(DecoderMode.HW_PLUS, handleAudioFocus)
     val exoPlayer: ExoPlayer get() = _exoPlayer
 
     private val _playbackState = MutableStateFlow(PlaybackUiState())
@@ -85,12 +100,32 @@ class MSPlayerEngine(private val context: Context) {
     private var sleepTimerJob: Job? = null
     private var subtitleSyncDelayMs: Long = 0L
 
-    var onSavePosition: ((uri: String, title: String, mediaType: MediaType, durationMs: Long, positionMs: Long) -> Unit)? = null
+    var onSavePosition: ((uri: String, title: String, mediaType: MediaType, durationMs: Long, positionMs: Long, incrementPlayCount: Boolean) -> Unit)? = null
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _playbackState.update { it.copy(isPlaying = isPlaying) }
-            if (!isPlaying) saveCurrentPosition()
+            if (!isPlaying) saveCurrentPosition(incrementPlayCount = false)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (mediaItem == null) return
+            val idx = _exoPlayer.currentMediaItemIndex
+            val queue = _playbackState.value.audioQueue
+            if (queue.isNotEmpty() && idx in queue.indices) {
+                val entry = queue[idx]
+                _playbackState.update {
+                    it.copy(
+                        currentUri = entry.uri,
+                        title = entry.title,
+                        artist = entry.artist,
+                        durationMs = entry.durationMs,
+                        currentQueueIndex = idx,
+                        errorMessage = null
+                    )
+                }
+                onSavePosition?.invoke(entry.uri, entry.title, MediaType.AUDIO, entry.durationMs, 0L, true)
+            }
         }
 
         override fun onPlaybackStateChanged(state: Int) {
@@ -105,7 +140,7 @@ class MSPlayerEngine(private val context: Context) {
                 refreshTracks(_exoPlayer.currentTracks)
             }
             if (state == Player.STATE_ENDED) {
-                saveCurrentPosition()
+                saveCurrentPosition(incrementPlayCount = false)
             }
         }
 
@@ -131,7 +166,7 @@ class MSPlayerEngine(private val context: Context) {
         startPositionTicker()
     }
 
-    private fun buildExoPlayer(mode: DecoderMode): ExoPlayer {
+    private fun buildExoPlayer(mode: DecoderMode, audioFocus: Boolean): ExoPlayer {
         val renderersFactory = DefaultRenderersFactory(context).apply {
             setEnableDecoderFallback(true)
             when (mode) {
@@ -155,7 +190,7 @@ class MSPlayerEngine(private val context: Context) {
             .build()
 
         return ExoPlayer.Builder(context, renderersFactory)
-            .setAudioAttributes(audioAttributes, /* handleAudioFocus= */ true)
+            .setAudioAttributes(audioAttributes, audioFocus)
             .setHandleAudioBecomingNoisy(true)
             .build()
     }
@@ -174,13 +209,24 @@ class MSPlayerEngine(private val context: Context) {
         }
     }
 
+    fun updateAudioFocusPreference(enabled: Boolean) {
+        if (handleAudioFocus == enabled) return
+        handleAudioFocus = enabled
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+        _exoPlayer.setAudioAttributes(audioAttributes, enabled)
+    }
+
     fun playMedia(
         uri: String,
         title: String,
         artist: String = "",
         mediaType: MediaType,
         resumePositionMs: Long = 0L,
-        decoderMode: DecoderMode = _playbackState.value.decoderMode
+        decoderMode: DecoderMode = _playbackState.value.decoderMode,
+        initialSpeed: Float = _playbackState.value.playbackSpeed
     ) {
         if (decoderMode != _playbackState.value.decoderMode) {
             recreatePlayerWithDecoder(decoderMode, keepCurrentMedia = false)
@@ -196,6 +242,7 @@ class MSPlayerEngine(private val context: Context) {
             .build()
 
         _exoPlayer.setMediaItem(mediaItem)
+        _exoPlayer.playbackParameters = PlaybackParameters(initialSpeed.coerceIn(0.25f, 4.0f))
         _exoPlayer.prepare()
         if (resumePositionMs > 1500L) {
             _exoPlayer.seekTo(resumePositionMs)
@@ -208,14 +255,127 @@ class MSPlayerEngine(private val context: Context) {
                 title = title,
                 artist = artist,
                 mediaType = mediaType,
+                playbackSpeed = initialSpeed.coerceIn(0.25f, 4.0f),
                 errorMessage = null,
                 loopPointAMs = null,
                 loopPointBMs = null,
                 isBackgroundAudioMode = mediaType == MediaType.AUDIO,
                 externalSubtitleCues = emptyList(),
+                activeSubtitleText = null,
+                audioQueue = if (mediaType == MediaType.AUDIO) listOf(QueueEntry(0L, uri, title, artist, 0L)) else emptyList(),
+                currentQueueIndex = if (mediaType == MediaType.AUDIO) 0 else -1
+            )
+        }
+        onSavePosition?.invoke(uri, title, mediaType, 0L, resumePositionMs, true)
+    }
+
+    /**
+     * Loads a gapless audio queue into ExoPlayer so consecutive tracks transition seamlessly.
+     */
+    fun playAudioQueue(items: List<MediaItemEntity>, startIndex: Int) {
+        if (items.isEmpty()) return
+        val safeStart = startIndex.coerceIn(0, items.lastIndex)
+        val entries = items.map { QueueEntry(it.id, it.uri, it.title, it.artist, it.durationMs) }
+        val mediaItems = items.map { item ->
+            MediaItem.Builder()
+                .setUri(Uri.parse(item.uri))
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(item.title)
+                        .setArtist(item.artist.ifBlank { "MS Player" })
+                        .setAlbumTitle(item.album)
+                        .build()
+                )
+                .build()
+        }
+
+        _exoPlayer.setMediaItems(mediaItems, safeStart, 0L)
+        _exoPlayer.shuffleModeEnabled = _playbackState.value.shuffleEnabled
+        _exoPlayer.repeatMode = toExoRepeatMode(_playbackState.value.repeatMode)
+        _exoPlayer.prepare()
+        _exoPlayer.playWhenReady = true
+
+        val active = entries[safeStart]
+        _playbackState.update {
+            it.copy(
+                currentUri = active.uri,
+                title = active.title,
+                artist = active.artist,
+                mediaType = MediaType.AUDIO,
+                durationMs = active.durationMs,
+                isBackgroundAudioMode = true,
+                audioQueue = entries,
+                currentQueueIndex = safeStart,
+                errorMessage = null,
+                externalSubtitleCues = emptyList(),
                 activeSubtitleText = null
             )
         }
+        onSavePosition?.invoke(active.uri, active.title, MediaType.AUDIO, active.durationMs, 0L, true)
+    }
+
+    fun playQueueIndex(index: Int) {
+        val queue = _playbackState.value.audioQueue
+        if (index !in queue.indices) return
+        if (index < _exoPlayer.mediaItemCount) {
+            _exoPlayer.seekToDefaultPosition(index)
+            _exoPlayer.playWhenReady = true
+        }
+    }
+
+    fun removeFromQueue(index: Int) {
+        val queue = _playbackState.value.audioQueue.toMutableList()
+        if (index !in queue.indices || index >= _exoPlayer.mediaItemCount) return
+        if (queue.size <= 1) return
+        _exoPlayer.removeMediaItem(index)
+        queue.removeAt(index)
+        _playbackState.update {
+            it.copy(
+                audioQueue = queue,
+                currentQueueIndex = _exoPlayer.currentMediaItemIndex.coerceIn(0, queue.lastIndex)
+            )
+        }
+    }
+
+    fun toggleShuffle() {
+        val next = !_playbackState.value.shuffleEnabled
+        _exoPlayer.shuffleModeEnabled = next
+        _playbackState.update { it.copy(shuffleEnabled = next) }
+    }
+
+    fun cycleRepeatMode(): RepeatModeUi {
+        val next = when (_playbackState.value.repeatMode) {
+            RepeatModeUi.OFF -> RepeatModeUi.ALL
+            RepeatModeUi.ALL -> RepeatModeUi.ONE
+            RepeatModeUi.ONE -> RepeatModeUi.OFF
+        }
+        _exoPlayer.repeatMode = toExoRepeatMode(next)
+        _playbackState.update { it.copy(repeatMode = next) }
+        return next
+    }
+
+    fun skipToNextInQueue(): Boolean {
+        if (_exoPlayer.hasNextMediaItem()) {
+            _exoPlayer.seekToNextMediaItem()
+            _exoPlayer.playWhenReady = true
+            return true
+        }
+        return false
+    }
+
+    fun skipToPreviousInQueue(): Boolean {
+        if (_exoPlayer.hasPreviousMediaItem()) {
+            _exoPlayer.seekToPreviousMediaItem()
+            _exoPlayer.playWhenReady = true
+            return true
+        }
+        return false
+    }
+
+    private fun toExoRepeatMode(mode: RepeatModeUi): Int = when (mode) {
+        RepeatModeUi.OFF -> Player.REPEAT_MODE_OFF
+        RepeatModeUi.ALL -> Player.REPEAT_MODE_ALL
+        RepeatModeUi.ONE -> Player.REPEAT_MODE_ONE
     }
 
     fun switchDecoder(mode: DecoderMode) {
@@ -233,7 +393,7 @@ class MSPlayerEngine(private val context: Context) {
         _exoPlayer.removeListener(playerListener)
         _exoPlayer.release()
 
-        _exoPlayer = buildExoPlayer(mode).apply {
+        _exoPlayer = buildExoPlayer(mode, handleAudioFocus).apply {
             addListener(playerListener)
             playbackParameters = PlaybackParameters(prevSpeed)
         }
@@ -372,7 +532,7 @@ class MSPlayerEngine(private val context: Context) {
 
     private fun attachAudioEffects(sessionId: Int) {
         if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId == 0) {
-            ensureFallbackEqBands()
+            ensureFallbackEqBands(hardwareSupported = false)
             return
         }
         if (equalizer != null) return
@@ -389,18 +549,33 @@ class MSPlayerEngine(private val context: Context) {
             }
             virtualizer = runCatching { Virtualizer(0, sessionId) }.getOrNull()
             bassBoost = runCatching { BassBoost(0, sessionId) }.getOrNull()
-            _equalizerState.update { it.copy(bands = bands) }
+            _equalizerState.update {
+                it.copy(
+                    isHardwareSupported = true,
+                    virtualizerSupported = virtualizer?.strengthSupported == true,
+                    bassBoostSupported = bassBoost?.strengthSupported == true,
+                    bands = bands
+                )
+            }
         }.onFailure {
-            ensureFallbackEqBands()
+            ensureFallbackEqBands(hardwareSupported = false)
         }
     }
 
-    private fun ensureFallbackEqBands() {
-        if (_equalizerState.value.bands.isNotEmpty()) return
+    private fun ensureFallbackEqBands(hardwareSupported: Boolean = _equalizerState.value.isHardwareSupported) {
+        if (_equalizerState.value.bands.isNotEmpty()) {
+            _equalizerState.update { it.copy(isHardwareSupported = hardwareSupported) }
+            return
+        }
         val defaults = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz").mapIndexed { idx, label ->
             EqBandUi(idx.toShort(), label, 0, (-1500).toShort(), 1500.toShort())
         }
-        _equalizerState.update { it.copy(bands = defaults) }
+        _equalizerState.update {
+            it.copy(
+                isHardwareSupported = hardwareSupported,
+                bands = defaults
+            )
+        }
     }
 
     fun setEqualizerEnabled(enabled: Boolean) {
@@ -429,16 +604,36 @@ class MSPlayerEngine(private val context: Context) {
             "Classical" -> listOf(400, 250, -150, 200, 350)
             "Bass Boost" -> listOf(900, 550, 100, 0, 100)
             "Cinema" -> listOf(450, 150, 350, 250, 500)
-            else -> listOf(0, 0, 0, 0, 0) // Flat
+            else -> listOf(0, 0, 0, 0, 0)
         }
+        applyCustomEqPreset(
+            name = presetName,
+            bandLevels = pattern.map { it.toShort() },
+            bassStrength = _equalizerState.value.bassBoostStrength,
+            virtualizerStrength = _equalizerState.value.virtualizerStrength
+        )
+    }
+
+    fun applyCustomEqPreset(
+        name: String,
+        bandLevels: List<Short>,
+        bassStrength: Int,
+        virtualizerStrength: Int
+    ) {
+        ensureFallbackEqBands()
         val currentBands = _equalizerState.value.bands
         val updated = currentBands.mapIndexed { idx, band ->
-            val target = pattern.getOrElse(idx) { 0 }.coerceIn(band.minMb.toInt(), band.maxMb.toInt()).toShort()
+            val target = bandLevels.getOrElse(idx) { 0 }
+                .toInt()
+                .coerceIn(band.minMb.toInt(), band.maxMb.toInt())
+                .toShort()
             runCatching { equalizer?.setBandLevel(band.index, target) }
             band.copy(levelMb = target)
         }
-        _equalizerState.update { it.copy(enabled = true, presetName = presetName, bands = updated) }
         runCatching { equalizer?.enabled = true }
+        setBassBoostStrength(bassStrength)
+        setVirtualizerStrength(virtualizerStrength)
+        _equalizerState.update { it.copy(enabled = true, presetName = name, bands = updated) }
     }
 
     fun setVirtualizerStrength(strength: Int) {
@@ -485,7 +680,6 @@ class MSPlayerEngine(private val context: Context) {
                     val pos = _exoPlayer.currentPosition.coerceAtLeast(0L)
                     val dur = _exoPlayer.duration.coerceAtLeast(0L)
                     val st = _playbackState.value
-                    // Enforce A-B loop
                     if (st.loopPointAMs != null && st.loopPointBMs != null && pos >= st.loopPointBMs) {
                         _exoPlayer.seekTo(st.loopPointAMs)
                     }
@@ -503,12 +697,12 @@ class MSPlayerEngine(private val context: Context) {
         }
     }
 
-    fun saveCurrentPosition() {
+    fun saveCurrentPosition(incrementPlayCount: Boolean = false) {
         val st = _playbackState.value
         val uri = st.currentUri ?: return
         val pos = _exoPlayer.currentPosition.coerceAtLeast(0L)
         val dur = _exoPlayer.duration.coerceAtLeast(0L)
-        onSavePosition?.invoke(uri, st.title, st.mediaType, dur, pos)
+        onSavePosition?.invoke(uri, st.title, st.mediaType, dur, pos, incrementPlayCount)
     }
 
     private fun releaseAudioEffects() {
@@ -521,7 +715,7 @@ class MSPlayerEngine(private val context: Context) {
     }
 
     fun release() {
-        saveCurrentPosition()
+        saveCurrentPosition(incrementPlayCount = false)
         tickerJob?.cancel()
         sleepTimerJob?.cancel()
         releaseAudioEffects()

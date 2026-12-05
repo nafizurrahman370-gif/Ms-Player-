@@ -19,6 +19,26 @@ enum class AspectRatioMode(val label: String) {
     ORIGINAL_100("100%")
 }
 
+enum class RepeatModeUi(val label: String) {
+    OFF("Off"),
+    ALL("Repeat All"),
+    ONE("Repeat One")
+}
+
+enum class AccentPalette(val label: String, val primaryHex: Long, val secondaryHex: Long) {
+    CYAN("Electric Cyan", 0xFF00E5FF, 0xFFFF5C77),
+    VIOLET("Neon Violet", 0xFFA855F7, 0xFF38BDF8),
+    CORAL("Sunset Coral", 0xFFFF5C77, 0xFFFFB300),
+    EMERALD("Emerald Pulse", 0xFF10B981, 0xFF00E5FF),
+    AMBER("Cinema Gold", 0xFFF59E0B, 0xFFFB7185)
+}
+
+enum class OrientationPreference(val label: String) {
+    AUTO("Auto Sensor"),
+    LANDSCAPE("Landscape"),
+    PORTRAIT("Portrait")
+}
+
 enum class SortField(val label: String) {
     NAME("Name"),
     DATE("Date Added"),
@@ -34,6 +54,11 @@ enum class AudioBitrate(val kbps: Int, val label: String) {
     KBPS_320(320, "320 kbps • Studio Master")
 }
 
+enum class AudioOutputFormat(val ext: String, val label: String) {
+    AAC_M4A("m4a", "AAC (.m4a) • Lossless Remux"),
+    MP3_COMPAT("mp3", "MP3 (.mp3) • Universal Audio")
+}
+
 enum class VaultLockType(val label: String) {
     PIN("4-6 Digit PIN"),
     PATTERN("3x3 Pattern"),
@@ -42,7 +67,7 @@ enum class VaultLockType(val label: String) {
 
 enum class DownloadStatus { QUEUED, DOWNLOADING, PAUSED, COMPLETED, FAILED }
 
-enum class ConversionStatus { QUEUED, CONVERTING, COMPLETED, FAILED }
+enum class ConversionStatus { QUEUED, CONVERTING, COMPLETED, FAILED, CANCELLED }
 
 @Immutable
 data class SubtitleCue(
@@ -91,11 +116,28 @@ data class EqBandUi(
 @Immutable
 data class EqualizerState(
     val enabled: Boolean = false,
+    val isHardwareSupported: Boolean = false,
+    val virtualizerSupported: Boolean = false,
+    val bassBoostSupported: Boolean = false,
     val presetName: String = "Flat",
     val bands: List<EqBandUi> = emptyList(),
     val virtualizerStrength: Int = 0, // 0..1000
     val bassBoostStrength: Int = 0,   // 0..1000
     val sleepTimerRemainingSec: Long = 0L
+)
+
+@Immutable
+data class VideoMetadataDetails(
+    val title: String,
+    val resolution: String,
+    val durationLabel: String,
+    val sizeLabel: String,
+    val videoCodec: String,
+    val audioCodec: String,
+    val bitrateLabel: String,
+    val frameRateLabel: String,
+    val folderName: String,
+    val pathOrUri: String
 )
 
 @Immutable
@@ -122,13 +164,23 @@ data class OnlineSubtitleResult(
 @Immutable
 data class PlayerPreferences(
     val darkTheme: Boolean = true,
+    val accentPalette: AccentPalette = AccentPalette.CYAN,
+    val videoGridView: Boolean = false,
+    val showThumbnails: Boolean = true,
     val defaultDecoder: DecoderMode = DecoderMode.HW_PLUS,
+    val defaultPlaybackSpeed: Float = 1.0f,
+    val orientationPreference: OrientationPreference = OrientationPreference.AUTO,
     val gestureBrightnessEnabled: Boolean = true,
     val gestureVolumeEnabled: Boolean = true,
     val gestureSeekEnabled: Boolean = true,
     val doubleTapSkipSeconds: Int = 10,
     val autoResumePlayback: Boolean = true,
     val highRefreshRatePreferred: Boolean = true,
+    val backgroundPlaybackEnabled: Boolean = true,
+    val audioFocusEnabled: Boolean = true,
+    val appLockEnabled: Boolean = false,
+    val adConsentAccepted: Boolean = true,
+    val excludedFolders: Set<String> = emptySet(),
     val subtitleConfig: SubtitleConfig = SubtitleConfig(),
     val vaultLockType: VaultLockType = VaultLockType.PIN,
     val vaultSecretHash: String = "",

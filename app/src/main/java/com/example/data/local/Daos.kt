@@ -12,11 +12,14 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MediaDao {
-    @Query("SELECT * FROM media_items WHERE mediaType = :type AND isHidden = 0 ORDER BY dateAddedMs DESC")
+    @Query("SELECT * FROM media_items WHERE mediaType = :type AND isHidden = 0 AND trashedAtMs = 0 ORDER BY dateAddedMs DESC")
     fun observeByType(type: MediaType): Flow<List<MediaItemEntity>>
 
-    @Query("SELECT * FROM media_items WHERE isHidden = 0 ORDER BY dateAddedMs DESC")
+    @Query("SELECT * FROM media_items WHERE isHidden = 0 AND trashedAtMs = 0 ORDER BY dateAddedMs DESC")
     fun observeAllVisible(): Flow<List<MediaItemEntity>>
+
+    @Query("SELECT * FROM media_items WHERE trashedAtMs > 0 ORDER BY trashedAtMs DESC")
+    fun observeTrashed(): Flow<List<MediaItemEntity>>
 
     @Query("SELECT * FROM media_items WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): MediaItemEntity?
@@ -33,8 +36,21 @@ interface MediaDao {
     @Update
     suspend fun update(item: MediaItemEntity)
 
-    @Query("UPDATE media_items SET lastPositionMs = :positionMs, lastPlayedAtMs = :playedAtMs WHERE uri = :uri")
-    suspend fun updatePlaybackPosition(uri: String, positionMs: Long, playedAtMs: Long = System.currentTimeMillis())
+    @Query(
+        """
+        UPDATE media_items
+        SET lastPositionMs = :positionMs,
+            lastPlayedAtMs = :playedAtMs,
+            playCount = CASE WHEN :incrementCount = 1 THEN playCount + 1 ELSE playCount END
+        WHERE uri = :uri
+        """
+    )
+    suspend fun updatePlaybackPosition(
+        uri: String,
+        positionMs: Long,
+        playedAtMs: Long = System.currentTimeMillis(),
+        incrementCount: Int = 0
+    )
 
     @Query("UPDATE media_items SET isFavorite = :favorite WHERE id = :id")
     suspend fun setFavorite(id: Long, favorite: Boolean)
@@ -45,6 +61,9 @@ interface MediaDao {
     @Query("UPDATE media_items SET externalSubtitleUri = :subtitleUri WHERE uri = :mediaUri")
     suspend fun setSubtitleUri(mediaUri: String, subtitleUri: String?)
 
+    @Query("UPDATE media_items SET trashedAtMs = :trashedAtMs WHERE id IN (:ids)")
+    suspend fun setTrashed(ids: List<Long>, trashedAtMs: Long)
+
     @Query("DELETE FROM media_items WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
@@ -54,7 +73,7 @@ interface MediaDao {
 
 @Dao
 interface HistoryDao {
-    @Query("SELECT * FROM playback_history ORDER BY playedAtMs DESC LIMIT 30")
+    @Query("SELECT * FROM playback_history ORDER BY playedAtMs DESC LIMIT 40")
     fun observeRecentHistory(): Flow<List<PlaybackHistoryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -85,7 +104,7 @@ interface PlaylistDao {
         """
         SELECT m.* FROM media_items m
         INNER JOIN playlist_items pi ON m.id = pi.mediaId
-        WHERE pi.playlistId = :playlistId AND m.isHidden = 0
+        WHERE pi.playlistId = :playlistId AND m.isHidden = 0 AND m.trashedAtMs = 0
         ORDER BY pi.addedAtMs DESC
         """
     )
@@ -143,4 +162,22 @@ interface ToolsDao {
 
     @Query("DELETE FROM conversion_jobs WHERE id = :id")
     suspend fun deleteConversion(id: Long)
+
+    @Query("SELECT * FROM transfer_history ORDER BY timestampMs DESC LIMIT 50")
+    fun observeTransferHistory(): Flow<List<TransferHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTransferHistory(entry: TransferHistoryEntity): Long
+
+    @Query("DELETE FROM transfer_history")
+    suspend fun clearTransferHistory()
+
+    @Query("SELECT * FROM custom_eq_presets ORDER BY createdAtMs DESC")
+    fun observeCustomEqPresets(): Flow<List<CustomEqPresetEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCustomEqPreset(preset: CustomEqPresetEntity): Long
+
+    @Query("DELETE FROM custom_eq_presets WHERE id = :id")
+    suspend fun deleteCustomEqPreset(id: Long)
 }

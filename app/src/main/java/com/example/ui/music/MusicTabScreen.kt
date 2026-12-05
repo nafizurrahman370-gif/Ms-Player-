@@ -20,13 +20,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PermMedia
@@ -34,6 +38,10 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.MediaItemEntity
+import com.example.data.model.RepeatModeUi
 import com.example.ui.components.AdBanner
 import com.example.ui.components.FormatBadge
 import com.example.ui.components.LiquidGlassCard
@@ -76,6 +85,9 @@ import com.example.viewmodel.MSPlayerViewModel
 
 private enum class MusicSubTab(val label: String) {
     SONGS("Songs"),
+    RECENT("Recent"),
+    MOST_PLAYED("Most Played"),
+    FAVORITES("Favorites"),
     ALBUMS("Albums"),
     ARTISTS("Artists"),
     FOLDERS("Folders"),
@@ -89,22 +101,30 @@ fun MusicTabScreen(
     onRequestAllPermissions: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val audios by viewModel.audios.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val crossRefs by viewModel.playlistCrossRefs.collectAsStateWithLifecycle()
+    val customPresets by viewModel.customEqPresets.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val eqState by viewModel.equalizerState.collectAsStateWithLifecycle()
     val hasAudioPermission by viewModel.hasAudioPermission.collectAsStateWithLifecycle()
 
+    val visibleAudios = remember(audios, prefs.excludedFolders) {
+        audios.filterNot { it.folderName in prefs.excludedFolders }
+    }
+
     var selectedSubTab by remember { mutableStateOf(MusicSubTab.SONGS) }
     var showEqualizerSheet by remember { mutableStateOf(false) }
+    var showQueueSheet by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var addToPlaylistTarget by remember { mutableStateOf<MediaItemEntity?>(null) }
+    var showSavePresetDialog by remember { mutableStateOf(false) }
+    var newPresetName by remember { mutableStateOf("") }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Non-intrusive 320x50 Banner Ad at top of Music tab
-        AdBanner(placementTag = "music_top")
+        AdBanner(consentAccepted = prefs.adConsentAccepted, placementTag = "music_top")
 
         // Header
         Row(
@@ -120,7 +140,7 @@ fun MusicTabScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${audios.size} tracks • ${playlists.size} playlists",
+                    text = "${visibleAudios.size} tracks • ${playlists.size} playlists",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -141,11 +161,48 @@ fun MusicTabScreen(
             ) {
                 Icon(Icons.Filled.Equalizer, contentDescription = "Audio Equalizer", modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (eqState.enabled) "EQ: ${eqState.presetName}" else "Equalizer")
+                Text(if (eqState.enabled) "EQ: ${eqState.presetName}" else "EQ")
             }
         }
 
-        // Sub-Tab Filter Row (Songs, Albums, Artists, Folders, Playlists)
+        // Gapless Queue + Shuffle + Repeat Control Strip
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+            FilterChip(
+                selected = playbackState.shuffleEnabled,
+                onClick = { viewModel.toggleShuffle() },
+                leadingIcon = { Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Shuffle") },
+                modifier = Modifier.testTag("music_shuffle_chip")
+            )
+            FilterChip(
+                selected = playbackState.repeatMode != RepeatModeUi.OFF,
+                onClick = { viewModel.cycleRepeatMode() },
+                leadingIcon = {
+                    Icon(
+                        if (playbackState.repeatMode == RepeatModeUi.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = { Text(playbackState.repeatMode.label) },
+                modifier = Modifier.testTag("music_repeat_chip")
+            )
+            FilterChip(
+                selected = showQueueSheet,
+                onClick = { showQueueSheet = true },
+                leadingIcon = { Icon(Icons.Filled.QueueMusic, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Queue (${playbackState.audioQueue.size})") },
+                modifier = Modifier.testTag("music_queue_chip")
+            )
+        }
+
+        // Sub-Tab Filter Row
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -165,7 +222,6 @@ fun MusicTabScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            // Permission Prompt Card if Audio Permission not yet granted
             if (!hasAudioPermission) {
                 item(key = "audio_permission_card") {
                     LiquidGlassCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
@@ -209,7 +265,7 @@ fun MusicTabScreen(
                 }
             }
 
-            if (audios.isEmpty() && selectedSubTab != MusicSubTab.PLAYLISTS) {
+            if (visibleAudios.isEmpty() && selectedSubTab != MusicSubTab.PLAYLISTS) {
                 item(key = "empty_music") {
                     LiquidGlassCard(
                         shape = RoundedCornerShape(24.dp),
@@ -234,7 +290,7 @@ fun MusicTabScreen(
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "All MP3, FLAC, WAV, AAC, OGG, and M4A tracks on your device appear automatically once indexed — or extract audio from any video in Tools.",
+                                text = "All MP3, FLAC, WAV, AAC, OGG, and M4A tracks on your device appear automatically once indexed — or extract audio from any video in Files.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -244,77 +300,115 @@ fun MusicTabScreen(
             } else {
                 when (selectedSubTab) {
                     MusicSubTab.SONGS -> {
-                        items(audios, key = { it.id }) { track ->
+                        items(visibleAudios, key = { it.id }) { track ->
                             val isCurrent = playbackState.currentUri == track.uri
                             AudioTrackRow(
                                 track = track,
                                 isPlayingCurrent = isCurrent && playbackState.isPlaying,
                                 modifier = Modifier.animateItem(),
-                                onClick = { viewModel.playAudio(track) },
+                                onClick = { viewModel.playAudio(track, visibleAudios) },
+                                onToggleFavorite = { viewModel.toggleFavorite(track) },
                                 onAddToPlaylist = { addToPlaylistTarget = track }
                             )
                         }
                     }
+                    MusicSubTab.RECENT -> {
+                        val recent = visibleAudios.filter { it.lastPlayedAtMs > 0L }.sortedByDescending { it.lastPlayedAtMs }
+                        if (recent.isEmpty()) {
+                            item { EmptySubTabHint("Tracks you play will appear in Recently Played.") }
+                        } else {
+                            items(recent, key = { "rec_${it.id}" }) { track ->
+                                AudioTrackRow(
+                                    track = track,
+                                    isPlayingCurrent = playbackState.currentUri == track.uri && playbackState.isPlaying,
+                                    onClick = { viewModel.playAudio(track, recent) },
+                                    onToggleFavorite = { viewModel.toggleFavorite(track) },
+                                    onAddToPlaylist = { addToPlaylistTarget = track }
+                                )
+                            }
+                        }
+                    }
+                    MusicSubTab.MOST_PLAYED -> {
+                        val most = visibleAudios.filter { it.playCount > 0 }.sortedByDescending { it.playCount }
+                        if (most.isEmpty()) {
+                            item { EmptySubTabHint("Play your favorite songs to build your Most Played ranking.") }
+                        } else {
+                            items(most, key = { "most_${it.id}" }) { track ->
+                                AudioTrackRow(
+                                    track = track,
+                                    isPlayingCurrent = playbackState.currentUri == track.uri && playbackState.isPlaying,
+                                    extraBadge = "${track.playCount}x",
+                                    onClick = { viewModel.playAudio(track, most) },
+                                    onToggleFavorite = { viewModel.toggleFavorite(track) },
+                                    onAddToPlaylist = { addToPlaylistTarget = track }
+                                )
+                            }
+                        }
+                    }
+                    MusicSubTab.FAVORITES -> {
+                        val favs = visibleAudios.filter { it.isFavorite }
+                        if (favs.isEmpty()) {
+                            item { EmptySubTabHint("Tap the heart icon on any song to add it to Favorites.") }
+                        } else {
+                            items(favs, key = { "fav_${it.id}" }) { track ->
+                                AudioTrackRow(
+                                    track = track,
+                                    isPlayingCurrent = playbackState.currentUri == track.uri && playbackState.isPlaying,
+                                    onClick = { viewModel.playAudio(track, favs) },
+                                    onToggleFavorite = { viewModel.toggleFavorite(track) },
+                                    onAddToPlaylist = { addToPlaylistTarget = track }
+                                )
+                            }
+                        }
+                    }
                     MusicSubTab.ALBUMS -> {
-                        val albums = audios.groupBy { it.album }.entries.toList()
+                        val albums = visibleAudios.groupBy { it.album }.entries.toList()
                         items(albums, key = { it.key }) { (album, list) ->
                             GroupSummaryCard(
                                 icon = Icons.Filled.Album,
                                 title = album,
                                 subtitle = "${list.size} tracks • ${list.first().artist}",
-                                onClick = { viewModel.playAudio(list.first()) }
+                                onClick = { viewModel.playAudio(list.first(), list) }
                             )
                         }
                     }
                     MusicSubTab.ARTISTS -> {
-                        val artists = audios.groupBy { it.artist }.entries.toList()
+                        val artists = visibleAudios.groupBy { it.artist }.entries.toList()
                         items(artists, key = { it.key }) { (artist, list) ->
                             GroupSummaryCard(
                                 icon = Icons.Filled.Person,
                                 title = artist,
                                 subtitle = "${list.size} songs",
-                                onClick = { viewModel.playAudio(list.first()) }
+                                onClick = { viewModel.playAudio(list.first(), list) }
                             )
                         }
                     }
                     MusicSubTab.FOLDERS -> {
-                        val folders = audios.groupBy { it.folderName }.entries.toList()
+                        val folders = visibleAudios.groupBy { it.folderName }.entries.toList()
                         items(folders, key = { it.key }) { (folder, list) ->
                             GroupSummaryCard(
                                 icon = Icons.Filled.Folder,
                                 title = folder,
                                 subtitle = "${list.size} audio files",
-                                onClick = { viewModel.playAudio(list.first()) }
+                                onClick = { viewModel.playAudio(list.first(), list) }
                             )
                         }
                     }
                     MusicSubTab.PLAYLISTS -> {
                         if (playlists.isEmpty()) {
                             item {
-                                LiquidGlassCard(
-                                    shape = RoundedCornerShape(18.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(20.dp)) {
-                                        Text("No Playlists Yet", style = MaterialTheme.typography.titleMedium)
-                                        Text(
-                                            "Create custom playlists for workouts, focus sessions, or cinema soundtracks.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
+                                EmptySubTabHint("Create custom playlists for workouts, focus sessions, or cinema soundtracks.")
                             }
                         } else {
                             items(playlists, key = { it.id }) { pl ->
                                 val trackIds = crossRefs.filter { it.playlistId == pl.id }.map { it.mediaId }.toSet()
-                                val tracks = audios.filter { it.id in trackIds }
+                                val tracks = visibleAudios.filter { it.id in trackIds }
                                 LiquidGlassCard(
                                     shape = RoundedCornerShape(18.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            tracks.firstOrNull()?.let { viewModel.playAudio(it) }
+                                            tracks.firstOrNull()?.let { viewModel.playAudio(it, tracks) }
                                                 ?: viewModel.emitMessage("Add tracks to \"${pl.name}\" first")
                                         }
                                 ) {
@@ -349,6 +443,71 @@ fun MusicTabScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Playback Queue Bottom Sheet
+    if (showQueueSheet) {
+        ModalBottomSheet(onDismissRequest = { showQueueSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .navigationBarsPadding()
+            ) {
+                Text("Up Next Queue (${playbackState.audioQueue.size})", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(10.dp))
+                if (playbackState.audioQueue.isEmpty()) {
+                    Text(
+                        "Play any song, album, or playlist to populate the gapless playback queue.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 16.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.height(340.dp)
+                    ) {
+                        itemsIndexed(playbackState.audioQueue) { index, entry ->
+                            val isActive = index == playbackState.currentQueueIndex
+                            Surface(
+                                color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.playQueueIndex(index) }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(12.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entry.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${entry.artist} • ${FormatUtils.formatDuration(entry.durationMs)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (playbackState.audioQueue.size > 1) {
+                                        IconButton(onClick = { viewModel.removeFromQueue(index) }) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Remove from queue")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
             }
         }
     }
@@ -409,9 +568,35 @@ fun MusicTabScreen(
         )
     }
 
-    // 5-Band Audio Equalizer, 3D Virtualizer, Bass Boost & Sleep Timer Bottom Sheet
+    // Save Custom EQ Preset Dialog
+    if (showSavePresetDialog) {
+        AlertDialog(
+            onDismissRequest = { showSavePresetDialog = false },
+            title = { Text("Save Custom EQ Preset") },
+            text = {
+                OutlinedTextField(
+                    value = newPresetName,
+                    onValueChange = { newPresetName = it },
+                    label = { Text("Preset name (e.g., Late Night)") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.saveCustomEqPreset(newPresetName)
+                    newPresetName = ""
+                    showSavePresetDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSavePresetDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    // 5-Band Equalizer, Custom Presets, Honest Device FX Support & Sleep Timer Bottom Sheet
     if (showEqualizerSheet) {
-        val presets = listOf("Flat", "Rock", "Pop", "Classical", "Bass Boost", "Cinema")
+        val builtInPresets = listOf("Flat", "Rock", "Pop", "Classical", "Bass Boost", "Cinema")
         val sleepOptions = listOf(0 to "Off", 15 to "15m", 30 to "30m", 60 to "60m")
         ModalBottomSheet(onDismissRequest = { showEqualizerSheet = false }) {
             LazyColumn(
@@ -427,11 +612,15 @@ fun MusicTabScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Audio Equalizer & 3D FX", style = MaterialTheme.typography.titleLarge)
+                            Text("Audio Equalizer & DSP", style = MaterialTheme.typography.titleLarge)
                             Text(
-                                "Real-time Android AudioFX DSP",
+                                text = if (eqState.isHardwareSupported) {
+                                    "Hardware Android AudioFX attached"
+                                } else {
+                                    "Start audio playback to attach device hardware EQ"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (eqState.isHardwareSupported) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Switch(
@@ -446,12 +635,39 @@ fun MusicTabScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        presets.forEach { preset ->
+                        builtInPresets.forEach { preset ->
                             FilterChip(
                                 selected = eqState.enabled && eqState.presetName == preset,
                                 onClick = { viewModel.playerEngine.applyEqPreset(preset) },
                                 label = { Text(preset) }
                             )
+                        }
+                    }
+                }
+                if (customPresets.isNotEmpty()) {
+                    item {
+                        Text("Your Saved Presets", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(4.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            customPresets.forEach { custom ->
+                                FilterChip(
+                                    selected = eqState.presetName == custom.name,
+                                    onClick = { viewModel.applyCustomEqPreset(custom) },
+                                    label = { Text(custom.name) },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = "Delete preset",
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clickable { viewModel.deleteCustomEqPreset(custom) }
+                                        )
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -489,20 +705,40 @@ fun MusicTabScreen(
                             }
                         }
                     }
+                    OutlinedButton(
+                        onClick = { showSavePresetDialog = true },
+                        modifier = Modifier.fillMaxWidth().testTag("save_custom_eq_button")
+                    ) {
+                        Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save Current Settings as Custom Preset")
+                    }
                 }
                 item {
                     HorizontalDivider()
-                    Text("3D Virtualizer • ${eqState.virtualizerStrength / 10}%", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = if (eqState.virtualizerSupported) {
+                            "3D Virtualizer • ${eqState.virtualizerStrength / 10}%"
+                        } else "3D Virtualizer (Device support activates during playback)",
+                        style = MaterialTheme.typography.titleSmall
+                    )
                     Slider(
                         value = eqState.virtualizerStrength.toFloat(),
                         onValueChange = { viewModel.playerEngine.setVirtualizerStrength(it.toInt()) },
-                        valueRange = 0f..1000f
+                        valueRange = 0f..1000f,
+                        enabled = !eqState.isHardwareSupported || eqState.virtualizerSupported
                     )
-                    Text("Bass Boost • ${eqState.bassBoostStrength / 10}%", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = if (eqState.bassBoostSupported) {
+                            "Bass Boost • ${eqState.bassBoostStrength / 10}%"
+                        } else "Bass Boost (Device support activates during playback)",
+                        style = MaterialTheme.typography.titleSmall
+                    )
                     Slider(
                         value = eqState.bassBoostStrength.toFloat(),
                         onValueChange = { viewModel.playerEngine.setBassBoostStrength(it.toInt()) },
-                        valueRange = 0f..1000f
+                        valueRange = 0f..1000f,
+                        enabled = !eqState.isHardwareSupported || eqState.bassBoostSupported
                     )
                 }
                 item {
@@ -539,10 +775,24 @@ fun MusicTabScreen(
 }
 
 @Composable
+private fun EmptySubTabHint(message: String) {
+    LiquidGlassCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(18.dp)
+        )
+    }
+}
+
+@Composable
 private fun AudioTrackRow(
     track: MediaItemEntity,
     isPlayingCurrent: Boolean,
+    extraBadge: String? = null,
     onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -589,7 +839,7 @@ private fun AudioTrackRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FormatBadge(text = track.formatExtension)
+                    FormatBadge(text = extraBadge ?: track.formatExtension)
                     Text(
                         text = "${track.artist} • ${FormatUtils.formatDuration(track.durationMs)}",
                         style = MaterialTheme.typography.bodySmall,
@@ -598,6 +848,13 @@ private fun AudioTrackRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    imageVector = if (track.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = "Toggle favorite",
+                    tint = if (track.isFavorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             IconButton(onClick = onAddToPlaylist) {
                 Icon(Icons.Filled.PlaylistAdd, contentDescription = "Add to playlist")

@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import com.example.ui.MSPlayerApp
 import com.example.viewmodel.MSPlayerViewModel
+import com.google.android.gms.ads.MobileAds
 
 class MainActivity : FragmentActivity() {
 
@@ -24,6 +25,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        runCatching { MobileAds.initialize(this) {} }
         applyPreferredRefreshRate(true)
         handleIncomingMediaIntent(intent)
 

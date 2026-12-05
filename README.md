@@ -1,6 +1,6 @@
-# MS Player
+# MS Player 2.0
 
-**MS Player** (`v1.0.1`) is a modern, high-performance native Android video and music player built with **Kotlin**, **Jetpack Compose**, **Media3 / ExoPlayer**, and **Room Database**, featuring an iPhone-inspired **Liquid Glass** Material 3 interface and 120Hz smooth rendering.
+**MS Player** (`v2.0.0`) is a modern, high-performance native Android video and music player built with **Kotlin**, **Jetpack Compose**, **Media3 / ExoPlayer**, and **Room Database**, featuring a **Liquid Glass** Material 3 interface, 5 customizable accent palettes, and hardware-backed **AES-256-GCM Private Vault** encryption.
 
 Developed by **Musfikur07**.
 
@@ -8,42 +8,20 @@ Developed by **Musfikur07**.
 
 ## Key Features
 
-### All-Format HD & 4K Video Player
-- Plays major local video formats (`MKV`, `MP4`, `M4V`, `MOV`, `AVI`, `FLV`, `3GP`, `WMV`, `TS`, `RMVB`, `WebM`) and network streams (`HLS/M3U8`, `DASH`, `HTTP/HTTPS`).
-- Real-time **HW**, **HW+**, and **SW** decoder switching.
-- Multi-track audio selector and audio sync offset control.
+### 5-Tab Experience & Home Dashboard
+- **Home:** Continue Watching, Recently Played, Recently Added, Most Played, Favorites, local-history recommendations, Recently Played Music, instant global search, and pull-to-refresh.
+- **Videos:** Automatic MediaStore discovery, Grid/List toggle, Folder browser, Excluded Folders filtering, multi-select actions, Video Info sheet, Add to Playlist, and soft-delete to Recently Deleted.
+- **Music:** Songs, Recent, Most Played, Favorites, Albums, Artists, Folders, and Playlists with gapless ExoPlayer Queue management, Shuffle, Repeat (`Off` / `All` / `One`), honest hardware Equalizer support, and custom saved EQ presets.
+- **Files & Pro Tools:** Recently Deleted recovery bin, Authenticated multi-file Local Wi-Fi File Share (with per-session token, QR code, Receive mode, and Transfer History), cancellable Video-to-Audio Converter (`AAC .m4a` & `MP3`), MP4 Container Optimizer, Network Stream Player (`HLS/M3U8`, `DASH`, `HTTP/HTTPS`), Download Manager, and Android Cast shortcut.
+- **Me (Settings):** Organized across Playback, Appearance, Audio, Subtitles, Privacy & Security, Storage & Library, and About & Developer.
 
-### Smart Controls & Gestures
-- **Gestures:** Left vertical swipe for brightness, right vertical swipe for volume, horizontal swipe for precision seeking with timecode preview, double-tap left/right to skip, and pinch-to-zoom.
-- **Playback Tools:** Variable playback speed (`0.25x` – `4.0x`), aspect ratio switcher (`Fit`, `Fill`, `Stretch`, `16:9`, `4:3`, `100%`), child/screen lock, orientation lock, A-B loop repeat, quick screenshot capture, and Night Mode filter.
+### Security & Privacy Safeguards
+- **AES-256-GCM Private Vault:** Photos and videos hidden in Private Vault are encrypted on-device with keys stored in Android Keystore, isolated with `.nomedia`, and temporary playback files are wiped when leaving the Vault.
+- **Salted PBKDF2-HMAC-SHA256 Credentials:** Vault & App Lock PINs/Passwords are stored using salted PBKDF2 hashes with backward compatibility for v1.0.1 users, plus BiometricPrompt support.
+- **Authenticated Wi-Fi Share:** Every local Wi-Fi Share session requires a randomly generated per-session secret token.
 
-### Picture-in-Picture & Background Play
-- Native Android **Picture-in-Picture (PiP)** plus a draggable, resizable in-app floating video window.
-- One-tap **Background Play** powered by Media3 `MediaSessionService` with lock-screen controls, audio focus handling, and headphone-disconnect auto-pause.
-
-### Advanced Subtitle Engine
-- Load local `.SRT`, `.ASS`, `.SSA`, and `.VTT` subtitle files.
-- Built-in online subtitle search (OpenSubtitles REST lookup).
-- Customize font size, text color, background opacity, vertical position, and timing sync delay (`+/- ms`).
-
-### Music Studio & Audio Equalizer
-- Automatic device audio indexing organized by **Songs**, **Albums**, **Artists**, **Folders**, and **Playlists**.
-- Real-time **5-Band Audio Equalizer** with presets (`Flat`, `Rock`, `Pop`, `Classical`, `Bass Boost`, `Cinema`, `Custom`), **3D Virtualizer**, **Bass Boost**, and **Sleep Timer**.
-
-### Pro Tools & Private Vault
-- **Video to Audio Converter:** Native hardware-accelerated audio extractor (`128k` / `192k` / `320k`) saving straight into Music Studio.
-- **Private Vault:** PIN, 3x3 Pattern, Password, and Biometric-protected hidden video folder with `.nomedia` isolation and security question recovery.
-- **Download Manager:** Resumable HTTP/HTTPS media downloader with pause, resume, and automatic library indexing.
-- **Offline P2P File Transfer:** Local Wi-Fi / Hotspot LAN file sharing with instant scannable **QR code** pairing.
-- **Smart Library & Cleaner:** Automatic MediaStore discovery, Folder/All-Video toggle, search, sorting, batch actions, and duplicate/large file detection.
-
----
-
-## Ad Configuration (Non-Play-Store)
-
-Ad banner settings live in `app/src/main/java/com/example/config/AdConfig.kt`:
-- Set `ENABLE_LIVE_ADS = true` and replace `BANNER_320X50_SCRIPT` / `SMARTLINK_URL` with your live ad script.
-- While `ENABLE_LIVE_ADS = false`, a clean `320x50` Liquid Glass preview placeholder is shown at the top of the **Video**, **Music**, and **Tools** tabs without interrupting playback.
+### Compliant Monetization
+- Uses official **Google AdMob** test App ID & Banner Unit ID (`app/src/main/java/com/example/config/AdConfig.kt`), respects user consent in **Settings -> Privacy**, and never shows ads during video or audio playback.
 
 ---
 
@@ -52,33 +30,17 @@ Ad banner settings live in `app/src/main/java/com/example/config/AdConfig.kt`:
 Pre-built APKs are automatically compiled and published via GitHub Actions on every push to `main`:
 
 1. Open the repository's **Releases** tab on GitHub.
-2. Download **`MS-Player-v1.0.1.apk`** from the latest release.
+2. Download **`MS-Player-v2.0.0.apk`** from the latest release.
 3. Install on Android 7.0+ (API 24+).
 
-*(You can also download workflow build artifacts from the **Actions -> Build MS Player APK** tab.)*
-
 ---
 
-## Tech Stack
-
-- **Language:** Kotlin
-- **UI:** Jetpack Compose, Material Design 3, Liquid Glass components
-- **Media:** AndroidX Media3 (`ExoPlayer`, `HLS`, `DASH`, `MediaSessionService`)
-- **Persistence:** Room Database (KSP) & DataStore Preferences
-- **Thumbnails & Utilities:** Coil (`coil-video`), AndroidX Biometric, OkHttp, ZXing QR
-
----
-
-## Building Locally
+## Building & Testing Locally
 
 ```bash
-# Generate a debug keystore if not present
-keytool -genkeypair -v -keystore debug.keystore -storepass android \
-  -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-  -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-
 # Build Debug APK
 gradle assembleDebug
-```
 
-The APK will be generated at `app/build/outputs/apk/debug/app-debug.apk`.
+# Run JVM & Robolectric unit tests
+gradle :app:testDebugUnitTest
+```

@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Memory
@@ -67,7 +68,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.PictureInPicture
 import androidx.compose.material3.Button
@@ -118,6 +122,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.data.model.AspectRatioMode
 import com.example.data.model.DecoderMode
+import com.example.data.model.OrientationPreference
 import com.example.ui.theme.MonoTimecodeStyle
 import com.example.util.FormatUtils
 import com.example.viewmodel.MSPlayerViewModel
@@ -141,13 +146,15 @@ fun VideoPlayerScreen(
     val rootView = LocalView.current
 
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val eqState by viewModel.equalizerState.collectAsStateWithLifecycle()
+    val inspectedMetadata by viewModel.inspectedMetadata.collectAsStateWithLifecycle()
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val onlineSubtitles by viewModel.onlineSubtitles.collectAsStateWithLifecycle()
     val isSearchingSubs by viewModel.isSearchingSubtitles.collectAsStateWithLifecycle()
 
     var controlsVisible by remember { mutableStateOf(true) }
     var isScreenLocked by remember { mutableStateOf(false) }
-    var isRotationLocked by remember { mutableStateOf(false) }
+    var isRotationLocked by remember { mutableStateOf(prefs.orientationPreference != OrientationPreference.AUTO) }
     var isNightMode by remember { mutableStateOf(false) }
     var aspectMode by remember { mutableStateOf(AspectRatioMode.FIT) }
     var zoomScale by remember { mutableFloatStateOf(1f) }
@@ -164,6 +171,7 @@ fun VideoPlayerScreen(
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showAudioSheet by remember { mutableStateOf(false) }
     var showSubtitleSheet by remember { mutableStateOf(false) }
+    var showSleepTimerSheet by remember { mutableStateOf(false) }
 
     // AudioManager & Brightness state
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
@@ -186,9 +194,14 @@ fun VideoPlayerScreen(
         onClose(false)
     }
 
-    // Keep screen on while video is playing
-    DisposableEffect(Unit) {
+    // Keep screen on & apply orientation preference while video is playing
+    DisposableEffect(prefs.orientationPreference) {
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        when (prefs.orientationPreference) {
+            OrientationPreference.LANDSCAPE -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            OrientationPreference.PORTRAIT -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            OrientationPreference.AUTO -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
         onDispose {
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -622,16 +635,31 @@ fun VideoPlayerScreen(
                     }
                 }
 
-                // CENTER TRANSPORT CONTROLS
+                // CENTER TRANSPORT CONTROLS (Previous / Rewind / Play-Pause / Forward / Next)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.align(Alignment.Center)
                 ) {
                     IconButton(
+                        onClick = { viewModel.playPreviousVideo() },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                            .testTag("player_prev_video_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipPrevious,
+                            contentDescription = "Previous video",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+
+                    IconButton(
                         onClick = { viewModel.playerEngine.seekBy(-(prefs.doubleTapSkipSeconds * 1000L)) },
                         modifier = Modifier
-                            .size(54.dp)
+                            .size(52.dp)
                             .background(Color.Black.copy(alpha = 0.45f), CircleShape)
                             .testTag("player_rewind_button")
                     ) {
@@ -639,7 +667,7 @@ fun VideoPlayerScreen(
                             imageVector = Icons.Filled.FastRewind,
                             contentDescription = "Rewind",
                             tint = Color.White,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
 
@@ -661,7 +689,7 @@ fun VideoPlayerScreen(
                     IconButton(
                         onClick = { viewModel.playerEngine.seekBy(prefs.doubleTapSkipSeconds * 1000L) },
                         modifier = Modifier
-                            .size(54.dp)
+                            .size(52.dp)
                             .background(Color.Black.copy(alpha = 0.45f), CircleShape)
                             .testTag("player_forward_button")
                     ) {
@@ -669,7 +697,22 @@ fun VideoPlayerScreen(
                             imageVector = Icons.Filled.FastForward,
                             contentDescription = "Fast forward",
                             tint = Color.White,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { viewModel.playNextVideo() },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                            .testTag("player_next_video_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipNext,
+                            contentDescription = "Next video",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
@@ -830,6 +873,25 @@ fun VideoPlayerScreen(
                         }
                         item {
                             PlayerToolPill(
+                                icon = Icons.Filled.Timer,
+                                label = if (eqState.sleepTimerRemainingSec > 0) {
+                                    "${eqState.sleepTimerRemainingSec / 60}m"
+                                } else "Sleep",
+                                active = eqState.sleepTimerRemainingSec > 0,
+                                onClick = { showSleepTimerSheet = true },
+                                tag = "tool_sleep_timer"
+                            )
+                        }
+                        item {
+                            PlayerToolPill(
+                                icon = Icons.Filled.Info,
+                                label = "Info",
+                                onClick = { viewModel.inspectCurrentPlaybackVideo() },
+                                tag = "tool_video_info"
+                            )
+                        }
+                        item {
+                            PlayerToolPill(
                                 icon = Icons.Filled.CameraAlt,
                                 label = "Shot",
                                 onClick = {
@@ -842,6 +904,63 @@ fun VideoPlayerScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // --- Sleep Timer Sheet ---
+    if (showSleepTimerSheet) {
+        val presets = listOf(0 to "Off", 15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "60 min", 90 to "90 min")
+        ModalBottomSheet(onDismissRequest = { showSleepTimerSheet = false }) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text("Sleep Timer", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (eqState.sleepTimerRemainingSec > 0) {
+                        "Playback pauses in ${FormatUtils.formatDuration(eqState.sleepTimerRemainingSec * 1000L)}"
+                    } else "Automatically pause playback after selected duration.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    presets.forEach { (mins, label) ->
+                        FilterChip(
+                            selected = (mins == 0 && eqState.sleepTimerRemainingSec == 0L),
+                            onClick = {
+                                viewModel.playerEngine.startSleepTimer(mins)
+                                viewModel.emitMessage(if (mins == 0) "Sleep timer off" else "Sleep timer set for $label")
+                                showSleepTimerSheet = false
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+
+    // --- Video Info Panel Sheet ---
+    inspectedMetadata?.let { meta ->
+        ModalBottomSheet(onDismissRequest = { viewModel.clearInspectedMetadata() }) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Text("Media Information", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(meta.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(4.dp))
+                Text("Resolution: ${meta.resolution}", style = MaterialTheme.typography.bodyMedium)
+                Text("Duration: ${meta.durationLabel} • Size: ${meta.sizeLabel}", style = MaterialTheme.typography.bodyMedium)
+                Text("Video Codec: ${meta.videoCodec} • Decoder: ${playbackState.decoderMode.label}", style = MaterialTheme.typography.bodyMedium)
+                Text("Audio Codec: ${meta.audioCodec}", style = MaterialTheme.typography.bodyMedium)
+                Text("Bitrate: ${meta.bitrateLabel} • Frame Rate: ${meta.frameRateLabel}", style = MaterialTheme.typography.bodyMedium)
+                Text("Source: ${meta.folderName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(20.dp))
             }
         }
     }

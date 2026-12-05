@@ -11,6 +11,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
@@ -89,6 +91,30 @@ fun LiquidGlassCard(
                     end = Offset(900f, 900f)
                 ),
                 shape = shape
+            ),
+        content = content
+    )
+}
+
+/**
+ * Interactive pill-shaped Liquid Glass button with spring scale press feedback.
+ */
+@Composable
+fun LiquidGlassPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    LiquidGlassCard(
+        shape = RoundedCornerShape(999.dp),
+        tintAlpha = 0.72f,
+        modifier = modifier
+            .springPressEffect(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
             ),
         content = content
     )

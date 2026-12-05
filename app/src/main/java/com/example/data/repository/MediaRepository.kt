@@ -11,6 +11,7 @@ import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import com.example.data.local.ConversionJobEntity
+import com.example.data.local.CustomEqPresetEntity
 import com.example.data.local.DownloadTaskEntity
 import com.example.data.local.HistoryDao
 import com.example.data.local.MediaDao
@@ -20,13 +21,17 @@ import com.example.data.local.PlaylistDao
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistItemCrossRef
 import com.example.data.local.ToolsDao
+import com.example.data.local.TransferHistoryEntity
 import com.example.data.local.VaultDao
 import com.example.data.local.VaultItemEntity
 import com.example.data.model.MediaType
+import com.example.security.VaultCryptoManager
+import com.example.tools.VideoToAudioConverter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 class MediaRepository(
@@ -40,18 +45,27 @@ class MediaRepository(
     val videosFlow: Flow<List<MediaItemEntity>> = mediaDao.observeByType(MediaType.VIDEO)
     val audiosFlow: Flow<List<MediaItemEntity>> = mediaDao.observeByType(MediaType.AUDIO)
     val allVisibleFlow: Flow<List<MediaItemEntity>> = mediaDao.observeAllVisible()
+    val trashedFlow: Flow<List<MediaItemEntity>> = mediaDao.observeTrashed()
     val historyFlow: Flow<List<PlaybackHistoryEntity>> = historyDao.observeRecentHistory()
     val playlistsFlow: Flow<List<PlaylistEntity>> = playlistDao.observePlaylists()
     val playlistCrossRefsFlow: Flow<List<PlaylistItemCrossRef>> = playlistDao.observeAllCrossRefs()
     val vaultItemsFlow: Flow<List<VaultItemEntity>> = vaultDao.observeVaultItems()
     val downloadsFlow: Flow<List<DownloadTaskEntity>> = toolsDao.observeDownloads()
     val conversionsFlow: Flow<List<ConversionJobEntity>> = toolsDao.observeConversions()
+    val transferHistoryFlow: Flow<List<TransferHistoryEntity>> = toolsDao.observeTransferHistory()
+    val customEqPresetsFlow: Flow<List<CustomEqPresetEntity>> = toolsDao.observeCustomEqPresets()
 
     val downloadsDir: File
         get() = File(context.filesDir, "downloads").apply { mkdirs() }
 
     val convertedAudioDir: File
         get() = File(context.filesDir, "converted_audio").apply { mkdirs() }
+
+    val optimizedVideosDir: File
+        get() = File(context.filesDir, "optimized_videos").apply { mkdirs() }
+
+    val receivedSharesDir: File
+        get() = File(context.filesDir, "received_shares").apply { mkdirs() }
 
     val vaultDir: File
         get() = File(context.filesDir, "private_vault").apply {
@@ -65,7 +79,7 @@ class MediaRepository(
 
     /**
      * Automatically indexes all device Videos and Audio files from Android MediaStore
-     * along with internal MS Player downloads and extracted audio files.
+     * along with internal MS Player downloads, received shares, and extracted audio files.
      */
     suspend fun scanDeviceMediaStore(scanVideo: Boolean, scanAudio: Boolean): Pair<Int, Int> =
         withContext(Dispatchers.IO) {
@@ -304,6 +318,14 @@ class MediaRepository(
         convertedAudioDir.listFiles()?.filter { it.isFile && it.length() > 0 }?.forEach { file ->
             items.add(extractEntityFromFile(file, MediaType.AUDIO, "Converted Audio", isDownloaded = false))
         }
+        optimizedVideosDir.listFiles()?.filter { it.isFile && it.length() > 0 }?.forEach { file ->
+            items.add(extractEntityFromFile(file, MediaType.VIDEO, "Optimized Videos", isDownloaded = false))
+        }
+        receivedSharesDir.listFiles()?.filter { it.isFile && it.length() > 0 }?.forEach { file ->
+            val ext = file.extension.lowercase()
+            val type = detectMediaType("", ext) ?: MediaType.VIDEO
+            items.add(extractEntityFromFile(file, type, "Wi-Fi Received", isDownloaded = false))
+        }
         if (items.isNotEmpty()) {
             mediaDao.insertAll(items)
         }
@@ -429,18 +451,30 @@ class MediaRepository(
         )
     }
 
+    /**
+     * Encrypts a library video into the Private Vault using Android Keystore AES-256-GCM.
+     */
     suspend fun hideToVault(item: MediaItemEntity): Boolean = withContext(Dispatchers.IO) {
         try {
             val sourceUri = Uri.parse(item.uri)
             val ext = item.formatExtension.lowercase().ifBlank { "mp4" }
             val destFile = File(vaultDir, "v_${UUID.randomUUID().toString().take(12)}.$ext.msv")
-            if (sourceUri.scheme == "file" && sourceUri.path != null) {
-                File(sourceUri.path!!).copyTo(destFile, overwrite = true)
-                File(sourceUri.path!!).delete()
+            val inputStream = if (sourceUri.scheme == "file" && sourceUri.path != null) {
+                File(sourceUri.path!!).inputStream()
             } else {
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    destFile.outputStream().use { output -> input.copyTo(output) }
-                } ?: return@withContext false
+                context.contentResolver.openInputStream(sourceUri)
+            } ?: return@withContext false
+
+            val ivBase64 = inputStream.use { input ->
+                VaultCryptoManager.encryptStreamToFile(input, destFile)
+            }
+
+            // Only remove internal app-owned files; never auto-delete external shared storage unexpectedly
+            if (sourceUri.scheme == "file" && sourceUri.path != null) {
+                val srcFile = File(sourceUri.path!!)
+                if (srcFile.absolutePath.startsWith(context.filesDir.absolutePath)) {
+                    runCatching { srcFile.delete() }
+                }
             }
 
             vaultDao.insertVaultItem(
@@ -453,7 +487,9 @@ class MediaRepository(
                     durationMs = item.durationMs,
                     sizeBytes = destFile.length(),
                     width = item.width,
-                    height = item.height
+                    height = item.height,
+                    isEncrypted = true,
+                    ivBase64 = ivBase64
                 )
             )
             mediaDao.deleteByIds(listOf(item.id))
@@ -463,6 +499,90 @@ class MediaRepository(
         }
     }
 
+    /**
+     * Encrypts any picked Photo or Video URI directly into the Private Vault using AES-256-GCM.
+     */
+    suspend fun hideUriToVault(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val resolver = context.contentResolver
+            val mime = resolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
+            var displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "VaultMedia_${System.currentTimeMillis()}"
+            runCatching {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) c.getString(idx)?.let { displayName = it }
+                    }
+                }
+            }
+            val isImage = mime.startsWith("image/")
+            val ext = displayName.substringAfterLast('.', if (isImage) "jpg" else "mp4").lowercase()
+            val destFile = File(vaultDir, "v_${UUID.randomUUID().toString().take(12)}.$ext.msv")
+
+            var durationMs = 0L
+            var width = 0
+            var height = 0
+            if (!isImage) {
+                val retriever = MediaMetadataRetriever()
+                runCatching {
+                    retriever.setDataSource(context, uri)
+                    durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                    height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                }
+                runCatching { retriever.release() }
+            }
+
+            val inputStream = resolver.openInputStream(uri) ?: return@withContext false
+            val ivBase64 = inputStream.use { input ->
+                VaultCryptoManager.encryptStreamToFile(input, destFile)
+            }
+
+            vaultDao.insertVaultItem(
+                VaultItemEntity(
+                    vaultFilePath = destFile.absolutePath,
+                    originalTitle = displayName.substringBeforeLast('.').ifBlank { displayName },
+                    originalFolder = if (isImage) "Private Photos" else "Private Videos",
+                    originalUri = uri.toString(),
+                    mimeType = mime,
+                    durationMs = durationMs,
+                    sizeBytes = destFile.length(),
+                    width = width,
+                    height = height,
+                    isEncrypted = true,
+                    ivBase64 = ivBase64
+                )
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Prepares a vault item for temporary playback/viewing by decrypting into wiped cache if encrypted.
+     */
+    suspend fun prepareVaultFileForPlayback(vaultItem: VaultItemEntity): File? = withContext(Dispatchers.IO) {
+        val src = File(vaultItem.vaultFilePath)
+        if (!src.exists()) return@withContext null
+        if (!vaultItem.isEncrypted || vaultItem.ivBase64.isBlank()) {
+            return@withContext src
+        }
+        val ext = when {
+            vaultItem.mimeType.startsWith("image/png") -> "png"
+            vaultItem.mimeType.startsWith("image/webp") -> "webp"
+            vaultItem.mimeType.startsWith("image/") -> "jpg"
+            else -> "mp4"
+        }
+        runCatching {
+            VaultCryptoManager.decryptToTempFile(context, src, vaultItem.ivBase64, ext)
+        }.getOrNull()
+    }
+
+    fun wipeVaultTempCache() {
+        VaultCryptoManager.wipeTempPlaybackCache(context)
+    }
+
     suspend fun restoreFromVault(vaultItem: VaultItemEntity): Boolean = withContext(Dispatchers.IO) {
         try {
             val src = File(vaultItem.vaultFilePath)
@@ -470,12 +590,31 @@ class MediaRepository(
                 vaultDao.deleteVaultItem(vaultItem.id)
                 return@withContext false
             }
-            val cleanName = vaultItem.originalTitle.replace(Regex("[^a-zA-Z0-9._ -]"), "_")
-            val restoredFile = File(downloadsDir, "${cleanName}_restored.mp4")
-            src.copyTo(restoredFile, overwrite = true)
+            val isImage = vaultItem.mimeType.startsWith("image/")
+            val ext = when {
+                vaultItem.mimeType.startsWith("image/png") -> "png"
+                vaultItem.mimeType.startsWith("image/webp") -> "webp"
+                isImage -> "jpg"
+                else -> "mp4"
+            }
+            val restoredFile = VideoToAudioConverter.buildUniqueFile(
+                dir = downloadsDir,
+                baseName = "${vaultItem.originalTitle}_restored",
+                extension = ext
+            )
+
+            if (vaultItem.isEncrypted && vaultItem.ivBase64.isNotBlank()) {
+                FileOutputStream(restoredFile).use { fos ->
+                    VaultCryptoManager.decryptFileToStream(src, vaultItem.ivBase64, fos)
+                }
+            } else {
+                src.copyTo(restoredFile, overwrite = true)
+            }
             src.delete()
 
-            registerLocalFile(restoredFile, MediaType.VIDEO, vaultItem.originalFolder.ifBlank { "Restored" })
+            if (!isImage) {
+                registerLocalFile(restoredFile, MediaType.VIDEO, vaultItem.originalFolder.ifBlank { "Restored" })
+            }
             vaultDao.deleteVaultItem(vaultItem.id)
             true
         } catch (_: Throwable) {
@@ -488,8 +627,20 @@ class MediaRepository(
         vaultDao.deleteVaultItem(vaultItem.id)
     }
 
-    suspend fun recordPlayback(uri: String, title: String, mediaType: MediaType, durationMs: Long, positionMs: Long) {
-        mediaDao.updatePlaybackPosition(uri, positionMs)
+    suspend fun recordPlayback(
+        uri: String,
+        title: String,
+        mediaType: MediaType,
+        durationMs: Long,
+        positionMs: Long,
+        incrementPlayCount: Boolean = false
+    ) {
+        mediaDao.updatePlaybackPosition(
+            uri = uri,
+            positionMs = positionMs,
+            playedAtMs = System.currentTimeMillis(),
+            incrementCount = if (incrementPlayCount) 1 else 0
+        )
         historyDao.upsertHistory(
             PlaybackHistoryEntity(
                 uri = uri,
@@ -505,11 +656,31 @@ class MediaRepository(
     suspend fun setFavorite(id: Long, favorite: Boolean) = mediaDao.setFavorite(id, favorite)
     suspend fun renameMedia(id: Long, newTitle: String) = mediaDao.rename(id, newTitle.trim())
     suspend fun setExternalSubtitle(mediaUri: String, subUri: String?) = mediaDao.setSubtitleUri(mediaUri, subUri)
-    suspend fun deleteMediaItems(items: List<MediaItemEntity>) = withContext(Dispatchers.IO) {
+
+    /**
+     * Soft-deletes items into Recently Deleted without erasing user files on disk.
+     */
+    suspend fun moveToTrash(items: List<MediaItemEntity>) {
+        if (items.isEmpty()) return
+        mediaDao.setTrashed(items.map { it.id }, System.currentTimeMillis())
+    }
+
+    suspend fun restoreFromTrash(items: List<MediaItemEntity>) {
+        if (items.isEmpty()) return
+        mediaDao.setTrashed(items.map { it.id }, 0L)
+    }
+
+    /**
+     * Permanently removes items only after explicit user confirmation.
+     */
+    suspend fun deleteMediaItemsPermanently(items: List<MediaItemEntity>) = withContext(Dispatchers.IO) {
         items.forEach { item ->
             val u = Uri.parse(item.uri)
             if (u.scheme == "file" && u.path != null) {
-                runCatching { File(u.path!!).delete() }
+                val f = File(u.path!!)
+                if (f.absolutePath.startsWith(context.filesDir.absolutePath)) {
+                    runCatching { f.delete() }
+                }
             }
         }
         mediaDao.deleteByIds(items.map { it.id })
@@ -524,6 +695,58 @@ class MediaRepository(
         playlistDao.removeTrackFromPlaylist(playlistId, mediaId)
 
     suspend fun clearHistory() = historyDao.clearHistory()
+
+    suspend fun recordTransfer(
+        direction: String,
+        fileName: String,
+        sizeBytes: Long,
+        peerAddress: String,
+        status: String
+    ) {
+        toolsDao.insertTransferHistory(
+            TransferHistoryEntity(
+                direction = direction,
+                fileName = fileName,
+                sizeBytes = sizeBytes,
+                peerAddress = peerAddress,
+                status = status
+            )
+        )
+    }
+
+    suspend fun clearTransferHistory() = toolsDao.clearTransferHistory()
+
+    suspend fun saveCustomEqPreset(name: String, bandLevelsMb: List<Short>, bassBoost: Int, virtualizer: Int) {
+        toolsDao.insertCustomEqPreset(
+            CustomEqPresetEntity(
+                name = name.trim(),
+                bandLevelsCsv = bandLevelsMb.joinToString(","),
+                bassBoost = bassBoost,
+                virtualizer = virtualizer
+            )
+        )
+    }
+
+    suspend fun deleteCustomEqPreset(id: Long) = toolsDao.deleteCustomEqPreset(id)
+
+    suspend fun getCacheSizeBytes(): Long = withContext(Dispatchers.IO) {
+        calculateDirSize(context.cacheDir)
+    }
+
+    suspend fun clearAppCaches(): Long = withContext(Dispatchers.IO) {
+        val before = calculateDirSize(context.cacheDir)
+        VaultCryptoManager.wipeTempPlaybackCache(context)
+        context.cacheDir.listFiles()?.forEach { child ->
+            runCatching { child.deleteRecursively() }
+        }
+        before
+    }
+
+    private fun calculateDirSize(dir: File?): Long {
+        if (dir == null || !dir.exists()) return 0L
+        if (dir.isFile) return dir.length()
+        return dir.listFiles()?.sumOf { calculateDirSize(it) } ?: 0L
+    }
 
     fun getShareableUri(item: MediaItemEntity): Uri {
         val parsed = Uri.parse(item.uri)

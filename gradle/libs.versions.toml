@@ -109,6 +109,7 @@ androidx-media3-common = { group = "androidx.media3", name = "media3-common", ve
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
+play-services-ads = { group = "com.google.android.gms", name = "play-services-ads", version = "23.6.0" }
 
 
 [plugins]

@@ -8,19 +8,21 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.example.data.model.AccentPalette
 
-private val MSPlayerDarkColorScheme = darkColorScheme(
-    primary = ElectricCyan,
+private fun buildDarkColorScheme(accent: AccentPalette) = darkColorScheme(
+    primary = Color(accent.primaryHex),
     onPrimary = OnElectricCyan,
-    primaryContainer = CyanContainerDark,
-    onPrimaryContainer = ElectricCyan,
-    secondary = SunsetCoral,
+    primaryContainer = Color(accent.primaryHex).copy(alpha = 0.22f),
+    onPrimaryContainer = Color(accent.primaryHex),
+    secondary = Color(accent.secondaryHex),
     onSecondary = OnSunsetCoral,
-    secondaryContainer = CoralContainerDark,
-    onSecondaryContainer = SunsetCoral,
+    secondaryContainer = Color(accent.secondaryHex).copy(alpha = 0.22f),
+    onSecondaryContainer = Color(accent.secondaryHex),
     tertiary = AmberBadge,
     onTertiary = OnAmberBadge,
     tertiaryContainer = AmberContainerDark,
@@ -40,15 +42,21 @@ private val MSPlayerDarkColorScheme = darkColorScheme(
     outlineVariant = ObsidianSurfaceHigh
 )
 
-private val MSPlayerLightColorScheme = lightColorScheme(
-    primary = DeepTealCyan,
+private fun buildLightColorScheme(accent: AccentPalette) = lightColorScheme(
+    primary = Color(accent.primaryHex).copy(alpha = 0.85f).let { c ->
+        Color(
+            red = (c.red * 0.62f).coerceIn(0f, 1f),
+            green = (c.green * 0.62f).coerceIn(0f, 1f),
+            blue = (c.blue * 0.62f).coerceIn(0f, 1f)
+        )
+    },
     onPrimary = AlabasterSurface,
-    primaryContainer = CyanContainerLight,
-    onPrimaryContainer = DeepTealCyan,
-    secondary = CrimsonCoral,
+    primaryContainer = Color(accent.primaryHex).copy(alpha = 0.16f),
+    onPrimaryContainer = InkPrimary,
+    secondary = Color(accent.secondaryHex),
     onSecondary = AlabasterSurface,
-    secondaryContainer = CoralContainerLight,
-    onSecondaryContainer = CrimsonCoral,
+    secondaryContainer = Color(accent.secondaryHex).copy(alpha = 0.16f),
+    onSecondaryContainer = InkPrimary,
     tertiary = DeepAmber,
     onTertiary = AlabasterSurface,
     tertiaryContainer = AmberContainerLight,
@@ -78,9 +86,10 @@ val MSPlayerShapes = Shapes(
 @Composable
 fun MSPlayerTheme(
     darkTheme: Boolean = true,
+    accentPalette: AccentPalette = AccentPalette.CYAN,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) MSPlayerDarkColorScheme else MSPlayerLightColorScheme
+    val colorScheme = if (darkTheme) buildDarkColorScheme(accentPalette) else buildLightColorScheme(accentPalette)
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {

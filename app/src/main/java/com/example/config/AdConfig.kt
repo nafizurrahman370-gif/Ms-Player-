@@ -1,37 +1,20 @@
 package com.example.config
 
 /**
- * Non-Play-Store Ad System Configuration (Adsterra / Direct Web Script Ready).
- *
- * Flip [ENABLE_LIVE_ADS] to `true` and paste your live 320x50 banner script / Smartlink URL
- * to serve live web ads inside an isolated WebView container without affecting Compose UI
- * or interrupting active video/audio playback.
+ * Compliant Google AdMob configuration for MS Player 2.0.
+ * Uses official Google test App ID and Banner Ad Unit IDs.
+ * Replace TEST_BANNER_AD_UNIT_ID with your production AdMob Banner Unit ID
+ * only when publishing a signed release build.
  */
 object AdConfig {
-    const val ENABLE_LIVE_ADS: Boolean = false
+    const val ENABLE_ADMOB_BANNERS: Boolean = true
+
+    /** Official Google AdMob Test App ID (declared in AndroidManifest.xml). */
+    const val TEST_APP_ID: String = "ca-app-pub-3940256099942544~3347511713"
+
+    /** Official Google AdMob Test Banner Ad Unit ID (320x50). */
+    const val TEST_BANNER_AD_UNIT_ID: String = "ca-app-pub-3940256099942544/6300978111"
 
     const val BANNER_WIDTH_DP: Int = 320
     const val BANNER_HEIGHT_DP: Int = 50
-
-    /**
-     * Paste your Adsterra / direct-network 320x50 HTML/JS snippet here.
-     */
-    const val BANNER_320X50_SCRIPT: String = """
-        <!-- Replace with your live 320x50 Adsterra invoke script -->
-        <script type="text/javascript">
-            atOptions = {
-                'key' : 'REPLACE_WITH_YOUR_320X50_KEY',
-                'format' : 'iframe',
-                'height' : 50,
-                'width' : 320,
-                'params' : {}
-            };
-        </script>
-        <script type="text/javascript" src="https://www.highperformanceformat.com/REPLACE_WITH_YOUR_320X50_KEY/invoke.js"></script>
-    """
-
-    /**
-     * Optional Smartlink URL for user-initiated external promotion links (never auto-triggered during playback).
-     */
-    const val SMARTLINK_URL: String = "https://example.com/your-smartlink-placeholder"
 }

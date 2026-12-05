@@ -42,15 +42,19 @@ import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -115,6 +119,9 @@ fun VideoTabScreen(
 ) {
     val context = LocalContext.current
     val videos by viewModel.videos.collectAsStateWithLifecycle()
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val inspectedMetadata by viewModel.inspectedMetadata.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val uiState by viewModel.videoUiState.collectAsStateWithLifecycle()
     val hasVideoPermission by viewModel.hasVideoPermission.collectAsStateWithLifecycle()
@@ -124,6 +131,7 @@ fun VideoTabScreen(
     var showCleanerSheet by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<MediaItemEntity?>(null) }
     var renameDraft by remember { mutableStateOf("") }
+    var playlistTarget by remember { mutableStateOf<MediaItemEntity?>(null) }
 
     // Coil ImageLoader with VideoFrameDecoder for crisp, cached 120fps thumbnail scrolling
     val videoImageLoader = remember(context) {
@@ -133,9 +141,13 @@ fun VideoTabScreen(
             .build()
     }
 
+    val visibleVideos = remember(videos, prefs.excludedFolders) {
+        videos.filterNot { it.folderName in prefs.excludedFolders }
+    }
+
     // Filter + Sort computation
-    val filteredVideos = remember(videos, uiState) {
-        videos.asSequence()
+    val filteredVideos = remember(visibleVideos, uiState) {
+        visibleVideos.asSequence()
             .filter { item ->
                 if (uiState.selectedFolder != null && item.folderName != uiState.selectedFolder) {
                     return@filter false
@@ -165,8 +177,8 @@ fun VideoTabScreen(
             }
     }
 
-    val folders = remember(videos) {
-        videos.groupBy { it.folderName }
+    val folders = remember(visibleVideos) {
+        visibleVideos.groupBy { it.folderName }
             .entries
             .map { (name, list) -> FolderSummary(name, list.size, list.sumOf { it.sizeBytes }) }
             .sortedByDescending { it.count }
@@ -179,8 +191,8 @@ fun VideoTabScreen(
     val isSelectionMode = uiState.selectedIds.isNotEmpty()
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Non-intrusive 320x50 Banner Ad at top of Video tab
-        AdBanner(placementTag = "video_top")
+        // Non-intrusive compliant AdMob banner at top of Video tab
+        AdBanner(consentAccepted = prefs.adConsentAccepted, placementTag = "video_top")
 
         // Top Header or Batch Selection Action Bar
         if (isSelectionMode) {
@@ -230,10 +242,10 @@ fun VideoTabScreen(
                         Icon(Icons.Filled.Share, contentDescription = "Share selected")
                     }
                     IconButton(
-                        onClick = { viewModel.deleteSelectedVideos() },
+                        onClick = { viewModel.moveSelectedVideosToTrash() },
                         modifier = Modifier.testTag("batch_delete_button")
                     ) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete selected")
+                        Icon(Icons.Filled.Delete, contentDescription = "Move selected to Recently Deleted")
                     }
                 }
             }
@@ -261,12 +273,12 @@ fun VideoTabScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = uiState.selectedFolder ?: "MS Player",
+                        text = uiState.selectedFolder ?: "Videos",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${videos.size} videos • ${folders.size} folders",
+                        text = "${visibleVideos.size} videos • ${folders.size} folders",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -286,6 +298,15 @@ fun VideoTabScreen(
                     modifier = Modifier.testTag("video_search_toggle")
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = "Search videos")
+                }
+                IconButton(
+                    onClick = { viewModel.setVideoGridView(!prefs.videoGridView) },
+                    modifier = Modifier.testTag("video_grid_list_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (prefs.videoGridView) Icons.Filled.ViewAgenda else Icons.Filled.GridView,
+                        contentDescription = if (prefs.videoGridView) "Switch to List view" else "Switch to Grid view"
+                    )
                 }
                 IconButton(
                     onClick = { viewModel.toggleFolderView(!uiState.isFolderView) },
@@ -622,12 +643,39 @@ fun VideoTabScreen(
                         }
                     }
                 }
+            } else if (prefs.videoGridView) {
+                val rows = filteredVideos.chunked(2)
+                items(rows, key = { pair -> pair.joinToString("_") { it.id.toString() } }) { pair ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth().animateItem()
+                    ) {
+                        pair.forEach { video ->
+                            val selected = video.id in uiState.selectedIds
+                            VideoGridCard(
+                                item = video,
+                                imageLoader = videoImageLoader,
+                                showThumbnails = prefs.showThumbnails,
+                                isSelected = selected,
+                                onClick = {
+                                    if (isSelectionMode) viewModel.toggleSelection(video.id)
+                                    else viewModel.playVideo(video)
+                                },
+                                onLongClick = { viewModel.toggleSelection(video.id) },
+                                onInfo = { viewModel.inspectVideoMetadata(video) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
             } else {
                 items(filteredVideos, key = { it.id }) { video ->
                     val selected = video.id in uiState.selectedIds
                     VideoItemRow(
                         item = video,
                         imageLoader = videoImageLoader,
+                        showThumbnails = prefs.showThumbnails,
                         isSelected = selected,
                         modifier = Modifier.animateItem(),
                         onClick = {
@@ -640,13 +688,98 @@ fun VideoTabScreen(
                             renameTarget = video
                             renameDraft = video.title
                         },
+                        onShowInfo = { viewModel.inspectVideoMetadata(video) },
+                        onAddToPlaylist = { playlistTarget = video },
                         onExtractAudio = { viewModel.startVideoToAudioConversion(video, AudioBitrate.KBPS_192) },
                         onHideToVault = { viewModel.hideItemsToVault(listOf(video)) },
-                        onDelete = { viewModel.deleteSingleMedia(video) }
+                        onDelete = { viewModel.moveSingleToTrash(video) }
                     )
                 }
             }
         }
+    }
+
+    // Video Metadata Info Sheet
+    inspectedMetadata?.let { meta ->
+        ModalBottomSheet(onDismissRequest = { viewModel.clearInspectedMetadata() }) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Text("Video Information", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(meta.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(4.dp))
+                MetadataRow("Resolution", meta.resolution)
+                MetadataRow("Duration", meta.durationLabel)
+                MetadataRow("File Size", meta.sizeLabel)
+                MetadataRow("Video Codec", meta.videoCodec)
+                MetadataRow("Audio Codec", meta.audioCodec)
+                MetadataRow("Bitrate", meta.bitrateLabel)
+                MetadataRow("Frame Rate", meta.frameRateLabel)
+                MetadataRow("Folder", meta.folderName)
+                MetadataRow("File", meta.pathOrUri)
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
+    // Add to Playlist Dialog
+    playlistTarget?.let { target ->
+        var newPlaylistName by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { playlistTarget = null },
+            title = { Text("Add to Playlist") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (playlists.isEmpty()) {
+                        Text("Create a new playlist below:", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        playlists.forEach { pl ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.addTrackToPlaylist(pl.id, target.id)
+                                        playlistTarget = null
+                                    }
+                            ) {
+                                Text(
+                                    text = pl.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = newPlaylistName,
+                        onValueChange = { newPlaylistName = it },
+                        label = { Text("New Playlist Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newPlaylistName.isNotBlank()) {
+                            viewModel.createPlaylist(newPlaylistName)
+                            newPlaylistName = ""
+                        } else {
+                            playlistTarget = null
+                        }
+                    }
+                ) { Text(if (newPlaylistName.isNotBlank()) "Create" else "Done") }
+            },
+            dismissButton = {
+                TextButton(onClick = { playlistTarget = null }) { Text("Cancel") }
+            }
+        )
     }
 
     // Rename Dialog
@@ -751,8 +884,8 @@ fun VideoTabScreen(
                         ) {
                             Text(dup.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Text(FormatUtils.formatFileSize(dup.sizeBytes), style = MonoTimecodeStyle)
-                            IconButton(onClick = { viewModel.deleteSingleMedia(dup) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Remove duplicate")
+                            IconButton(onClick = { viewModel.moveSingleToTrash(dup) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Move duplicate to Recently Deleted")
                             }
                         }
                     }
@@ -774,8 +907,8 @@ fun VideoTabScreen(
                         ) {
                             Text(big.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Text(FormatUtils.formatFileSize(big.sizeBytes), style = MonoTimecodeStyle)
-                            IconButton(onClick = { viewModel.deleteSingleMedia(big) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Remove large file")
+                            IconButton(onClick = { viewModel.moveSingleToTrash(big) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Move large file to Recently Deleted")
                             }
                         }
                     }
@@ -793,11 +926,14 @@ private data class FolderSummary(val name: String, val count: Int, val totalByte
 private fun VideoItemRow(
     item: MediaItemEntity,
     imageLoader: ImageLoader,
+    showThumbnails: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onRename: () -> Unit,
+    onShowInfo: () -> Unit,
+    onAddToPlaylist: () -> Unit,
     onExtractAudio: () -> Unit,
     onHideToVault: () -> Unit,
     onDelete: () -> Unit,
@@ -829,18 +965,27 @@ private fun VideoItemRow(
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(item.uri)
-                        .videoFrameMillis(1500L)
-                        .build(),
-                    imageLoader = imageLoader,
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    placeholder = painterResource(id = R.drawable.img_cinema_banner_1796408702664),
-                    error = painterResource(id = R.drawable.img_cinema_banner_1796408702664),
-                    modifier = Modifier.fillMaxSize()
-                )
+                if (showThumbnails) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(item.uri)
+                            .videoFrameMillis(1500L)
+                            .build(),
+                        imageLoader = imageLoader,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        placeholder = painterResource(id = R.drawable.img_cinema_banner_1796408702664),
+                        error = painterResource(id = R.drawable.img_cinema_banner_1796408702664),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
 
                 if (item.durationMs > 0L) {
                     Surface(
@@ -945,6 +1090,22 @@ private fun VideoItemRow(
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("Video Info") },
+                        leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onShowInfo()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Add to Playlist") },
+                        leadingIcon = { Icon(Icons.Filled.PlaylistAdd, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onAddToPlaylist()
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Hide in Private Vault") },
                         leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
                         onClick = {
@@ -961,7 +1122,7 @@ private fun VideoItemRow(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Remove") },
+                        text = { Text("Move to Recently Deleted") },
                         leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -971,5 +1132,116 @@ private fun VideoItemRow(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun VideoGridCard(
+    item: MediaItemEntity,
+    imageLoader: ImageLoader,
+    showThumbnails: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onInfo: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    LiquidGlassCard(
+        shape = RoundedCornerShape(18.dp),
+        borderWidth = if (isSelected) 1.5.dp else 1.dp,
+        modifier = modifier
+            .then(
+                if (isSelected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp))
+                else Modifier
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .testTag("video_grid_item_${item.id}")
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 10f)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                if (showThumbnails) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(item.uri)
+                            .videoFrameMillis(1500L)
+                            .build(),
+                        imageLoader = imageLoader,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        placeholder = painterResource(id = R.drawable.img_cinema_banner_1796408702664),
+                        error = painterResource(id = R.drawable.img_cinema_banner_1796408702664),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                FormatBadge(
+                    text = FormatUtils.resolutionLabel(item.width, item.height),
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                )
+                if (item.durationMs > 0L) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.78f),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                    ) {
+                        Text(
+                            text = FormatUtils.formatDuration(item.durationMs),
+                            style = MonoTimecodeStyle,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = FormatUtils.formatFileSize(item.sizeBytes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onInfo, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Filled.Info, contentDescription = "Video Info", modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetadataRow(label: String, value: String) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

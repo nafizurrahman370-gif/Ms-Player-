@@ -1,6 +1,9 @@
 package com.example.ui.vault
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
@@ -26,8 +29,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PlayArrow
@@ -53,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +68,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.example.data.local.VaultItemEntity
 import com.example.data.model.VaultLockType
+import com.example.ui.components.FormatBadge
 import com.example.util.FormatUtils
 import com.example.viewmodel.MSPlayerViewModel
 
@@ -75,6 +84,17 @@ fun PrivateVaultScreen(
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val isUnlocked by viewModel.isVaultUnlocked.collectAsStateWithLifecycle()
     val vaultItems by viewModel.vaultItems.collectAsStateWithLifecycle()
+    val imagePreview by viewModel.activeVaultImagePreview.collectAsStateWithLifecycle()
+
+    var pendingDeleteTarget by remember { mutableStateOf<VaultItemEntity?>(null) }
+
+    val vaultMediaPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(20)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.hideUrisToVault(uris)
+        }
+    }
 
     BackHandler { onClose() }
 
@@ -110,10 +130,24 @@ fun PrivateVaultScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Private Vault", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        text = if (isUnlocked) "${vaultItems.size} hidden videos • Isolated storage" else "Protected Privacy Folder",
+                        text = if (isUnlocked) "${vaultItems.size} hidden files • AES-256-GCM Encrypted" else "Encrypted Privacy Folder",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                if (isUnlocked) {
+                    OutlinedButton(
+                        onClick = {
+                            vaultMediaPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                            )
+                        },
+                        modifier = Modifier.testTag("vault_add_media_button")
+                    ) {
+                        Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add")
+                    }
                 }
             }
 
@@ -180,10 +214,22 @@ fun PrivateVaultScreen(
                                 Text("Private Vault is Empty", style = MaterialTheme.typography.titleLarge)
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    "Long-press any video in your Video Library or tap its 3-dot menu -> \"Hide in Private Vault\" to isolate it with .nomedia protection.",
+                                    "Hide private videos and photos with hardware-backed AES-256-GCM encryption and .nomedia isolation.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                Spacer(Modifier.height(16.dp))
+                                Button(
+                                    onClick = {
+                                        vaultMediaPicker.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                                        )
+                                    }
+                                ) {
+                                    Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Hide Photos or Videos")
+                                }
                             }
                         }
                     } else {
@@ -193,12 +239,13 @@ fun PrivateVaultScreen(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             items(vaultItems, key = { it.id }) { item ->
+                                val isImage = item.mimeType.startsWith("image/")
                                 Surface(
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { viewModel.playVaultVideo(item) }
+                                        .clickable { viewModel.openVaultItem(item) }
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -211,30 +258,43 @@ fun PrivateVaultScreen(
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
-                                                    Icons.Filled.PlayArrow,
-                                                    contentDescription = "Play private video",
+                                                    imageVector = if (isImage) Icons.Filled.Image else Icons.Filled.PlayArrow,
+                                                    contentDescription = if (isImage) "View private photo" else "Play private video",
                                                     tint = MaterialTheme.colorScheme.secondary
                                                 )
                                             }
                                         }
                                         Spacer(Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = item.originalTitle,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (item.isEncrypted) {
+                                                    FormatBadge(text = "AES-256")
+                                                }
+                                            }
                                             Text(
-                                                text = item.originalTitle,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${FormatUtils.formatDuration(item.durationMs)} • ${FormatUtils.formatFileSize(item.sizeBytes)}",
+                                                text = if (isImage) {
+                                                    "Photo • ${FormatUtils.formatFileSize(item.sizeBytes)}"
+                                                } else {
+                                                    "${FormatUtils.formatDuration(item.durationMs)} • ${FormatUtils.formatFileSize(item.sizeBytes)}"
+                                                },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                         IconButton(onClick = { viewModel.restoreFromVault(item) }) {
-                                            Icon(Icons.Filled.Visibility, contentDescription = "Unhide video")
+                                            Icon(Icons.Filled.Visibility, contentDescription = "Decrypt and restore")
                                         }
-                                        IconButton(onClick = { viewModel.deleteVaultItem(item) }) {
+                                        IconButton(onClick = { pendingDeleteTarget = item }) {
                                             Icon(Icons.Filled.Delete, contentDescription = "Delete permanently")
                                         }
                                     }
@@ -245,6 +305,46 @@ fun PrivateVaultScreen(
                 }
             }
         }
+    }
+
+    // Encrypted Photo Preview Dialog
+    imagePreview?.let { (title, tempFile) ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissVaultImagePreview() },
+            title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                AsyncImage(
+                    model = tempFile,
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(320.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.dismissVaultImagePreview() }) { Text("Close") }
+            }
+        )
+    }
+
+    // Explicit Permanent Delete Confirmation Dialog
+    pendingDeleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteTarget = null },
+            title = { Text("Delete Permanently?") },
+            text = { Text("Remove \"${target.originalTitle}\" permanently from your Private Vault? This cannot be undone.") },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.deleteVaultItem(target)
+                    pendingDeleteTarget = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteTarget = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 

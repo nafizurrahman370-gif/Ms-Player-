@@ -46,4 +46,16 @@ object FormatUtils {
             else -> null
         }
     }
+
+    fun resolutionLabel(width: Int, height: Int): String {
+        val maxDim = maxOf(width, height)
+        return when {
+            maxDim >= 3800 -> "4K UHD"
+            maxDim >= 2500 -> "2K QHD"
+            maxDim >= 1900 -> "1080p"
+            maxDim >= 1200 -> "720p"
+            maxDim > 0 -> "${minOf(width, height)}p"
+            else -> "HD"
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import android.content.Context
+import android.util.Base64
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -9,14 +10,20 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AccentPalette
 import com.example.data.model.DecoderMode
+import com.example.data.model.OrientationPreference
 import com.example.data.model.PlayerPreferences
 import com.example.data.model.SubtitleConfig
 import com.example.data.model.VaultLockType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 private val Context.msPrefsDataStore: DataStore<Preferences> by preferencesDataStore(name = "ms_player_prefs")
 
@@ -24,13 +31,23 @@ class PreferencesRepository(private val context: Context) {
 
     private object Keys {
         val DARK_THEME = booleanPreferencesKey("dark_theme")
+        val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
+        val VIDEO_GRID_VIEW = booleanPreferencesKey("video_grid_view")
+        val SHOW_THUMBNAILS = booleanPreferencesKey("show_thumbnails")
         val DEFAULT_DECODER = stringPreferencesKey("default_decoder")
+        val DEFAULT_SPEED = floatPreferencesKey("default_speed")
+        val ORIENTATION_PREF = stringPreferencesKey("orientation_pref")
         val GESTURE_BRIGHTNESS = booleanPreferencesKey("gesture_brightness")
         val GESTURE_VOLUME = booleanPreferencesKey("gesture_volume")
         val GESTURE_SEEK = booleanPreferencesKey("gesture_seek")
         val DOUBLE_TAP_SKIP = intPreferencesKey("double_tap_skip")
         val AUTO_RESUME = booleanPreferencesKey("auto_resume")
         val HIGH_REFRESH_RATE = booleanPreferencesKey("high_refresh_rate")
+        val BACKGROUND_PLAYBACK = booleanPreferencesKey("background_playback")
+        val AUDIO_FOCUS = booleanPreferencesKey("audio_focus")
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val AD_CONSENT_ACCEPTED = booleanPreferencesKey("ad_consent_accepted")
+        val EXCLUDED_FOLDERS = stringSetPreferencesKey("excluded_folders")
         val SUB_FONT_SIZE = floatPreferencesKey("sub_font_size")
         val SUB_TEXT_COLOR = longPreferencesKey("sub_text_color")
         val SUB_BG_OPACITY = floatPreferencesKey("sub_bg_opacity")
@@ -46,15 +63,29 @@ class PreferencesRepository(private val context: Context) {
     val preferencesFlow: Flow<PlayerPreferences> = context.msPrefsDataStore.data.map { prefs ->
         PlayerPreferences(
             darkTheme = prefs[Keys.DARK_THEME] ?: true,
+            accentPalette = runCatching {
+                AccentPalette.valueOf(prefs[Keys.ACCENT_PALETTE] ?: AccentPalette.CYAN.name)
+            }.getOrDefault(AccentPalette.CYAN),
+            videoGridView = prefs[Keys.VIDEO_GRID_VIEW] ?: false,
+            showThumbnails = prefs[Keys.SHOW_THUMBNAILS] ?: true,
             defaultDecoder = runCatching {
                 DecoderMode.valueOf(prefs[Keys.DEFAULT_DECODER] ?: DecoderMode.HW_PLUS.name)
             }.getOrDefault(DecoderMode.HW_PLUS),
+            defaultPlaybackSpeed = (prefs[Keys.DEFAULT_SPEED] ?: 1.0f).coerceIn(0.25f, 4.0f),
+            orientationPreference = runCatching {
+                OrientationPreference.valueOf(prefs[Keys.ORIENTATION_PREF] ?: OrientationPreference.AUTO.name)
+            }.getOrDefault(OrientationPreference.AUTO),
             gestureBrightnessEnabled = prefs[Keys.GESTURE_BRIGHTNESS] ?: true,
             gestureVolumeEnabled = prefs[Keys.GESTURE_VOLUME] ?: true,
             gestureSeekEnabled = prefs[Keys.GESTURE_SEEK] ?: true,
             doubleTapSkipSeconds = prefs[Keys.DOUBLE_TAP_SKIP] ?: 10,
             autoResumePlayback = prefs[Keys.AUTO_RESUME] ?: true,
             highRefreshRatePreferred = prefs[Keys.HIGH_REFRESH_RATE] ?: true,
+            backgroundPlaybackEnabled = prefs[Keys.BACKGROUND_PLAYBACK] ?: true,
+            audioFocusEnabled = prefs[Keys.AUDIO_FOCUS] ?: true,
+            appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+            adConsentAccepted = prefs[Keys.AD_CONSENT_ACCEPTED] ?: true,
+            excludedFolders = prefs[Keys.EXCLUDED_FOLDERS] ?: emptySet(),
             subtitleConfig = SubtitleConfig(
                 fontSizeSp = prefs[Keys.SUB_FONT_SIZE] ?: 18f,
                 textColorArgb = prefs[Keys.SUB_TEXT_COLOR] ?: 0xFFFFFFFF,
@@ -76,8 +107,28 @@ class PreferencesRepository(private val context: Context) {
         context.msPrefsDataStore.edit { it[Keys.DARK_THEME] = enabled }
     }
 
+    suspend fun setAccentPalette(palette: AccentPalette) {
+        context.msPrefsDataStore.edit { it[Keys.ACCENT_PALETTE] = palette.name }
+    }
+
+    suspend fun setVideoGridView(grid: Boolean) {
+        context.msPrefsDataStore.edit { it[Keys.VIDEO_GRID_VIEW] = grid }
+    }
+
+    suspend fun setShowThumbnails(show: Boolean) {
+        context.msPrefsDataStore.edit { it[Keys.SHOW_THUMBNAILS] = show }
+    }
+
     suspend fun setDefaultDecoder(mode: DecoderMode) {
         context.msPrefsDataStore.edit { it[Keys.DEFAULT_DECODER] = mode.name }
+    }
+
+    suspend fun setDefaultPlaybackSpeed(speed: Float) {
+        context.msPrefsDataStore.edit { it[Keys.DEFAULT_SPEED] = speed.coerceIn(0.25f, 4.0f) }
+    }
+
+    suspend fun setOrientationPreference(pref: OrientationPreference) {
+        context.msPrefsDataStore.edit { it[Keys.ORIENTATION_PREF] = pref.name }
     }
 
     suspend fun setGestureSettings(brightness: Boolean, volume: Boolean, seek: Boolean, skipSec: Int) {
@@ -95,6 +146,29 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setHighRefreshRate(enabled: Boolean) {
         context.msPrefsDataStore.edit { it[Keys.HIGH_REFRESH_RATE] = enabled }
+    }
+
+    suspend fun setBackgroundPlayback(enabled: Boolean) {
+        context.msPrefsDataStore.edit { it[Keys.BACKGROUND_PLAYBACK] = enabled }
+    }
+
+    suspend fun setAudioFocus(enabled: Boolean) {
+        context.msPrefsDataStore.edit { it[Keys.AUDIO_FOCUS] = enabled }
+    }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        context.msPrefsDataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled }
+    }
+
+    suspend fun setAdConsent(accepted: Boolean) {
+        context.msPrefsDataStore.edit { it[Keys.AD_CONSENT_ACCEPTED] = accepted }
+    }
+
+    suspend fun toggleExcludedFolder(folderName: String) {
+        context.msPrefsDataStore.edit { prefs ->
+            val current = prefs[Keys.EXCLUDED_FOLDERS] ?: emptySet()
+            prefs[Keys.EXCLUDED_FOLDERS] = if (folderName in current) current - folderName else current + folderName
+        }
     }
 
     suspend fun updateSubtitleConfig(config: SubtitleConfig) {
@@ -116,9 +190,11 @@ class PreferencesRepository(private val context: Context) {
     ) {
         context.msPrefsDataStore.edit {
             it[Keys.VAULT_LOCK_TYPE] = lockType.name
-            it[Keys.VAULT_SECRET_HASH] = sha256(rawSecret.trim())
+            it[Keys.VAULT_SECRET_HASH] = hashPbkdf2(rawSecret.trim())
             it[Keys.VAULT_SECURITY_QUESTION] = securityQuestion.trim()
-            it[Keys.VAULT_SECURITY_ANSWER_HASH] = sha256(rawAnswer.trim().lowercase())
+            if (rawAnswer.isNotBlank()) {
+                it[Keys.VAULT_SECURITY_ANSWER_HASH] = hashPbkdf2(rawAnswer.trim().lowercase())
+            }
             it[Keys.VAULT_BIOMETRIC] = biometricEnabled
         }
     }
@@ -127,20 +203,66 @@ class PreferencesRepository(private val context: Context) {
         context.msPrefsDataStore.edit { it[Keys.VAULT_BIOMETRIC] = enabled }
     }
 
-    fun verifySecret(rawInput: String, storedHash: String): Boolean {
-        if (storedHash.isEmpty()) return false
-        return sha256(rawInput.trim()) == storedHash
-    }
+    fun verifySecret(rawInput: String, storedHash: String): Boolean = verifyHash(rawInput.trim(), storedHash)
 
-    fun verifySecurityAnswer(rawAnswer: String, storedHash: String): Boolean {
-        if (storedHash.isEmpty()) return false
-        return sha256(rawAnswer.trim().lowercase()) == storedHash
-    }
+    fun verifySecurityAnswer(rawAnswer: String, storedHash: String): Boolean =
+        verifyHash(rawAnswer.trim().lowercase(), storedHash)
 
     companion object {
+        private const val PBKDF2_PREFIX = "pbkdf2:"
+        private const val ITERATIONS = 12000
+
+        /**
+         * Salted PBKDF2-HMAC-SHA256 credential hash (never stores plaintext PINs or passwords).
+         */
+        fun hashPbkdf2(value: String): String {
+            val salt = ByteArray(16)
+            SecureRandom().nextBytes(salt)
+            val derived = derivePbkdf2(value, salt, ITERATIONS)
+            val saltHex = salt.toHexString()
+            val hashHex = derived.toHexString()
+            return "$PBKDF2_PREFIX$ITERATIONS:$saltHex:$hashHex"
+        }
+
+        /**
+         * Supports both MS Player 2.0 salted PBKDF2 hashes and backward-compatible v1.0.1 SHA-256 hashes.
+         */
+        fun verifyHash(raw: String, storedHash: String): Boolean {
+            if (storedHash.isBlank()) return false
+            if (storedHash.startsWith(PBKDF2_PREFIX)) {
+                val parts = storedHash.removePrefix(PBKDF2_PREFIX).split(":")
+                if (parts.size != 3) return false
+                val iterations = parts[0].toIntOrNull() ?: return false
+                val salt = decodeHexOrBase64(parts[1]) ?: return false
+                val expected = decodeHexOrBase64(parts[2]) ?: return false
+                val actual = derivePbkdf2(raw, salt, iterations)
+                return MessageDigest.isEqual(actual, expected)
+            }
+            // Legacy v1.0.1 SHA-256 verification for seamless upgrade
+            val legacyDigest = sha256(raw).toByteArray(Charsets.UTF_8)
+            val expectedBytes = storedHash.toByteArray(Charsets.UTF_8)
+            return MessageDigest.isEqual(legacyDigest, expectedBytes)
+        }
+
+        private fun derivePbkdf2(value: String, salt: ByteArray, iterations: Int): ByteArray {
+            val spec = PBEKeySpec(value.toCharArray(), salt, iterations, 256)
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        }
+
+        private fun ByteArray.toHexString(): String = joinToString("") { "%02x".format(it) }
+
+        private fun decodeHexOrBase64(input: String): ByteArray? {
+            if (input.length % 2 == 0 && input.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+                return ByteArray(input.length / 2) { i ->
+                    input.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+                }
+            }
+            return runCatching { Base64.decode(input, Base64.NO_WRAP) }.getOrNull()
+        }
+
         fun sha256(value: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
-            return digest.joinToString("") { "%02x".format(it) }
+            return digest.toHexString()
         }
     }
 }
