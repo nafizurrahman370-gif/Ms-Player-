@@ -309,22 +309,31 @@ class MediaRepository(
     }
 
     suspend fun syncInternalMediaFiles() = withContext(Dispatchers.IO) {
+        val existingUris = mediaDao.getAllUris().toHashSet()
         val items = mutableListOf<MediaItemEntity>()
+
+        fun maybeAdd(file: File, type: MediaType, folder: String, isDownloaded: Boolean) {
+            val fileUri = Uri.fromFile(file).toString()
+            if (fileUri !in existingUris) {
+                items.add(extractEntityFromFile(file, type, folder, isDownloaded))
+            }
+        }
+
         downloadsDir.listFiles()?.filter { it.isFile && it.length() > 0 }?.forEach { file ->
             val ext = file.extension.lowercase()
             val type = detectMediaType("", ext) ?: MediaType.VIDEO
-            items.add(extractEntityFromFile(file, type, "Downloads", isDownloaded = true))
+            maybeAdd(file, type, "Downloads", isDownloaded = true)
         }
         convertedAudioDir.listFiles()?.filter { it.isFile && it.length() > 0 }?.forEach { file ->
-            items.add(extractEntityFromFile(file, MediaType.AUDIO, "Converted Audio", isDownloaded = false))
+            maybeAdd(file, MediaType.AUDIO, "Converted Audio", isDownloaded = false)
         }
         optimizedVideosDir.listFiles()?.filter { it.isFile && it.length() > 0 }?.forEach { file ->
-            items.add(extractEntityFromFile(file, MediaType.VIDEO, "Optimized Videos", isDownloaded = false))
+            maybeAdd(file, MediaType.VIDEO, "Optimized Videos", isDownloaded = false)
         }
         receivedSharesDir.listFiles()?.filter { it.isFile && it.length() > 0 }?.forEach { file ->
             val ext = file.extension.lowercase()
             val type = detectMediaType("", ext) ?: MediaType.VIDEO
-            items.add(extractEntityFromFile(file, type, "Wi-Fi Received", isDownloaded = false))
+            maybeAdd(file, type, "Wi-Fi Received", isDownloaded = false)
         }
         if (items.isNotEmpty()) {
             mediaDao.insertAll(items)

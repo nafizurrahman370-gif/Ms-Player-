@@ -61,11 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.ImageLoader
 import coil.compose.AsyncImage
-import coil.decode.VideoFrameDecoder
-import coil.request.ImageRequest
-import coil.request.videoFrameMillis
 import com.example.R
 import com.example.data.local.MediaItemEntity
 import com.example.data.model.MediaType
@@ -74,6 +70,7 @@ import com.example.ui.components.FormatBadge
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassPill
 import com.example.ui.theme.MonoTimecodeStyle
+import com.example.util.AppImageLoader
 import com.example.util.FormatUtils
 import com.example.viewmodel.MSPlayerViewModel
 import com.example.viewmodel.MainTab
@@ -246,10 +243,10 @@ fun HomeTabScreen(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f)
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -762,17 +759,16 @@ private fun HomeVideoCard(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val videoImageLoader = remember(context) {
-        ImageLoader.Builder(context)
-            .components { add(VideoFrameDecoder.Factory()) }
-            .build()
+    val videoImageLoader = remember(context) { AppImageLoader.get(context) }
+    val thumbRequest = remember(item.uri) {
+        AppImageLoader.videoThumbnailRequest(context, item.uri, widthPx = 360, heightPx = 204)
     }
     val progress = if (item.durationMs > 0L) {
         (item.lastPositionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
     LiquidGlassCard(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .width(196.dp)
             .clickable(onClick = onClick)
@@ -786,11 +782,7 @@ private fun HomeVideoCard(
             ) {
                 if (showThumbnails) {
                     AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(item.uri)
-                            .videoFrameMillis(1500)
-                            .crossfade(true)
-                            .build(),
+                        model = thumbRequest,
                         imageLoader = videoImageLoader,
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
@@ -915,13 +907,12 @@ private fun HomeCompactMediaRow(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val videoImageLoader = remember(context) {
-        ImageLoader.Builder(context)
-            .components { add(VideoFrameDecoder.Factory()) }
-            .build()
+    val videoImageLoader = remember(context) { AppImageLoader.get(context) }
+    val thumbRequest = remember(item.uri) {
+        AppImageLoader.videoThumbnailRequest(context, item.uri, widthPx = 160, heightPx = 160)
     }
     LiquidGlassCard(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
@@ -935,16 +926,12 @@ private fun HomeCompactMediaRow(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(56.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             ) {
                 if (item.mediaType == MediaType.VIDEO && showThumbnails) {
                     AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(item.uri)
-                            .videoFrameMillis(1000)
-                            .crossfade(true)
-                            .build(),
+                        model = thumbRequest,
                         imageLoader = videoImageLoader,
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,

@@ -98,22 +98,17 @@ fun PersistentAudioMiniPlayer(
     } else 0f
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
+        tonalElevation = 2.dp,
+        shadowElevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .border(
                 width = 1.dp,
-                brush = Brush.horizontalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
-                    )
-                ),
-                shape = RoundedCornerShape(18.dp)
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(14.dp)
             )
             .clickable(onClick = onOpenExpanded)
             .testTag("audio_mini_player")

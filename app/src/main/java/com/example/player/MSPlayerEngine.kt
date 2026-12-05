@@ -5,6 +5,7 @@ import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.Virtualizer
 import android.net.Uri
+import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -175,7 +176,9 @@ class MSPlayerEngine(private val context: Context) {
                 }
                 DecoderMode.HW_PLUS -> {
                     setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-                    forceEnableMediaCodecAsynchronousQueueing()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        forceEnableMediaCodecAsynchronousQueueing()
+                    }
                 }
                 DecoderMode.SW -> {
                     setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
@@ -676,23 +679,29 @@ class MSPlayerEngine(private val context: Context) {
         tickerJob?.cancel()
         tickerJob = scope.launch {
             while (isActive) {
-                if (_exoPlayer.playbackState == Player.STATE_READY || _exoPlayer.isPlaying) {
+                if (_exoPlayer.isPlaying) {
                     val pos = _exoPlayer.currentPosition.coerceAtLeast(0L)
                     val dur = _exoPlayer.duration.coerceAtLeast(0L)
                     val st = _playbackState.value
                     if (st.loopPointAMs != null && st.loopPointBMs != null && pos >= st.loopPointBMs) {
                         _exoPlayer.seekTo(st.loopPointAMs)
                     }
-                    val cueText = SubtitleParser.findCueAt(st.externalSubtitleCues, pos, subtitleSyncDelayMs)
-                    _playbackState.update {
-                        it.copy(
-                            positionMs = pos,
-                            durationMs = dur,
-                            activeSubtitleText = cueText
-                        )
+                    val cueText = if (st.externalSubtitleCues.isNotEmpty()) {
+                        SubtitleParser.findCueAt(st.externalSubtitleCues, pos, subtitleSyncDelayMs)
+                    } else null
+                    if (pos != st.positionMs || dur != st.durationMs || cueText != st.activeSubtitleText) {
+                        _playbackState.update {
+                            it.copy(
+                                positionMs = pos,
+                                durationMs = dur,
+                                activeSubtitleText = cueText
+                            )
+                        }
                     }
+                    delay(250L)
+                } else {
+                    delay(500L)
                 }
-                delay(120L)
             }
         }
     }

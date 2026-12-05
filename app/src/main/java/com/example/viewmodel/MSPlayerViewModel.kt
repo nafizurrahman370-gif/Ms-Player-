@@ -50,6 +50,7 @@ import com.example.tools.VideoToAudioConverter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -200,10 +201,16 @@ class MSPlayerViewModel(application: Application) : AndroidViewModel(application
 
     private val activeConversionJobs = ConcurrentHashMap<Long, Job>()
     private var optimizationJob: Job? = null
+    private var scanJob: Job? = null
+    private var observerDebounceJob: Job? = null
 
     private val mediaStoreObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
-            scanDeviceLibrary(silent = true)
+            observerDebounceJob?.cancel()
+            observerDebounceJob = viewModelScope.launch {
+                delay(1500L)
+                scanDeviceLibrary(silent = true)
+            }
         }
     }
 
@@ -218,9 +225,9 @@ class MSPlayerViewModel(application: Application) : AndroidViewModel(application
             resolver.registerContentObserver(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, mediaStoreObserver)
             resolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, mediaStoreObserver)
         }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             mediaRepository.syncInternalMediaFiles()
-            refreshCacheSize()
+            _cacheSizeBytes.value = mediaRepository.getCacheSizeBytes()
             val initialPrefs = preferencesRepository.preferencesFlow.first()
             if (initialPrefs.appLockEnabled && initialPrefs.vaultSecretHash.isNotBlank()) {
                 _isAppLockGateOpen.value = true
@@ -246,7 +253,8 @@ class MSPlayerViewModel(application: Application) : AndroidViewModel(application
     fun scanDeviceLibrary(silent: Boolean = false) {
         val scanV = _hasVideoPermission.value
         val scanA = _hasAudioPermission.value
-        viewModelScope.launch {
+        if (scanJob?.isActive == true) return
+        scanJob = viewModelScope.launch {
             _videoUiState.update { it.copy(isScanning = true) }
             val (vCount, aCount) = mediaRepository.scanDeviceMediaStore(scanVideo = scanV, scanAudio = scanA)
             _videoUiState.update { it.copy(isScanning = false) }

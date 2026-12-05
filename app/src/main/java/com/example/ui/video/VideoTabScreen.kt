@@ -92,9 +92,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import coil.compose.AsyncImage
-import coil.decode.VideoFrameDecoder
-import coil.request.ImageRequest
-import coil.request.videoFrameMillis
 import com.example.R
 import com.example.data.local.MediaItemEntity
 import com.example.data.model.AudioBitrate
@@ -107,6 +104,7 @@ import com.example.ui.components.FormatBadge
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.springPressEffect
 import com.example.ui.theme.MonoTimecodeStyle
+import com.example.util.AppImageLoader
 import com.example.util.FormatUtils
 import com.example.viewmodel.MSPlayerViewModel
 import com.example.viewmodel.VideoFilterChip
@@ -135,13 +133,8 @@ fun VideoTabScreen(
     var renameDraft by remember { mutableStateOf("") }
     var playlistTarget by remember { mutableStateOf<MediaItemEntity?>(null) }
 
-    // Coil ImageLoader with VideoFrameDecoder for crisp, cached 120fps thumbnail scrolling
-    val videoImageLoader = remember(context) {
-        ImageLoader.Builder(context)
-            .components { add(VideoFrameDecoder.Factory()) }
-            .crossfade(true)
-            .build()
-    }
+    // Shared bounded Coil ImageLoader for smooth low-RAM thumbnail scrolling on Android 10–16
+    val videoImageLoader = remember(context) { AppImageLoader.get(context) }
 
     val visibleVideos = remember(videos, prefs.excludedFolders) {
         videos.filterNot { it.folderName in prefs.excludedFolders }
@@ -518,7 +511,7 @@ fun VideoTabScreen(
                 }
             }
 
-            // Resume Watching Liquid Glass Banner
+            // Resume Watching Banner
             if (latestResume != null && uiState.selectedFolder == null) {
                 item(key = "resume_banner") {
                     val interaction = remember { MutableInteractionSource() }
@@ -1007,14 +1000,17 @@ private fun VideoItemRow(
 ) {
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
+    val thumbRequest = remember(item.uri) {
+        AppImageLoader.videoThumbnailRequest(context, item.uri, widthPx = 320, heightPx = 180)
+    }
 
     LiquidGlassCard(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         borderWidth = if (isSelected) 1.5.dp else 1.dp,
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (isSelected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp))
+                if (isSelected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
                 else Modifier
             )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -1028,15 +1024,12 @@ private fun VideoItemRow(
                 modifier = Modifier
                     .width(122.dp)
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 if (showThumbnails) {
                     AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(item.uri)
-                            .videoFrameMillis(1500L)
-                            .build(),
+                        model = thumbRequest,
                         imageLoader = imageLoader,
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
@@ -1214,12 +1207,15 @@ private fun VideoGridCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val thumbRequest = remember(item.uri) {
+        AppImageLoader.videoThumbnailRequest(context, item.uri, widthPx = 360, heightPx = 224)
+    }
     LiquidGlassCard(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         borderWidth = if (isSelected) 1.5.dp else 1.dp,
         modifier = modifier
             .then(
-                if (isSelected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp))
+                if (isSelected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
                 else Modifier
             )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -1234,10 +1230,7 @@ private fun VideoGridCard(
             ) {
                 if (showThumbnails) {
                     AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(item.uri)
-                            .videoFrameMillis(1500L)
-                            .build(),
+                        model = thumbRequest,
                         imageLoader = imageLoader,
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,

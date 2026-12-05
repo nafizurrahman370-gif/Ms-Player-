@@ -9,20 +9,11 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricPrompt
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -33,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -52,8 +44,12 @@ import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
@@ -61,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,8 +68,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -87,14 +82,12 @@ import com.example.R
 import com.example.data.model.MediaType
 import com.example.data.model.OrientationPreference
 import com.example.ui.components.FloatingVideoOverlay
-import com.example.ui.components.LiquidAuroraBackdrop
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.PersistentAudioMiniPlayer
 import com.example.ui.home.HomeTabScreen
 import com.example.ui.music.MusicTabScreen
 import com.example.ui.player.VideoPlayerScreen
 import com.example.ui.settings.SettingsTabScreen
-import com.example.ui.theme.LocalResolvedDarkTheme
 import com.example.ui.theme.MSPlayerTheme
 import com.example.ui.tools.ToolsTabScreen
 import com.example.ui.vault.PrivateVaultScreen
@@ -112,7 +105,6 @@ fun MSPlayerApp(
     val context = LocalContext.current
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
-    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val isFullScreenVideoOpen by viewModel.isFullScreenVideoOpen.collectAsStateWithLifecycle()
     val isFloatingOverlayOpen by viewModel.isFloatingOverlayOpen.collectAsStateWithLifecycle()
     val isVaultOpen by viewModel.isVaultScreenOpen.collectAsStateWithLifecycle()
@@ -130,13 +122,15 @@ fun MSPlayerApp(
         viewModel.onPermissionsEvaluated(videoGranted, audioGranted)
     }
 
-    val requestAllPermissions: () -> Unit = {
-        val (vNow, aNow) = checkMediaPermissions(context)
-        if (vNow && aNow) {
-            viewModel.onPermissionsEvaluated(videoGranted = true, audioGranted = true)
-            viewModel.scanDeviceLibrary(silent = false)
-        } else {
-            permissionLauncher.launch(requiredPermissions)
+    val requestAllPermissions = remember(context, permissionLauncher, requiredPermissions) {
+        {
+            val (vNow, aNow) = checkMediaPermissions(context)
+            if (vNow && aNow) {
+                viewModel.onPermissionsEvaluated(videoGranted = true, audioGranted = true)
+                viewModel.scanDeviceLibrary(silent = false)
+            } else {
+                permissionLauncher.launch(requiredPermissions)
+            }
         }
     }
 
@@ -173,48 +167,27 @@ fun MSPlayerApp(
     }
 
     MSPlayerTheme(themeMode = prefs.themeMode, accentPalette = prefs.accentPalette) {
-        val isDark = LocalResolvedDarkTheme.current
-        LiquidAuroraBackdrop(darkTheme = isDark) {
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxSize()
+        ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val useNavigationRail = maxWidth >= 600.dp
 
-                    val showMiniPlayer = !isFullScreenVideoOpen &&
-                        !isFloatingOverlayOpen &&
-                        playbackState.currentUri != null &&
-                        (playbackState.mediaType == MediaType.AUDIO || playbackState.isBackgroundAudioMode)
-
                     Scaffold(
-                        containerColor = Color.Transparent,
+                        containerColor = MaterialTheme.colorScheme.background,
                         contentWindowInsets = WindowInsets.safeDrawing,
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         bottomBar = {
                             if (!useNavigationRail && !isFullScreenVideoOpen && !isVaultOpen && !isInPipMode) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .navigationBarsPadding()
-                                ) {
-                                    AnimatedVisibility(visible = showMiniPlayer) {
-                                        PersistentAudioMiniPlayer(
-                                            playbackState = playbackState,
-                                            onTogglePlayPause = { viewModel.playerEngine.togglePlayPause() },
-                                            onNext = { viewModel.playNextAudio() },
-                                            onOpenExpanded = {
-                                                if (playbackState.mediaType != MediaType.AUDIO) {
-                                                    viewModel.expandFloatingWindow()
-                                                } else {
-                                                    viewModel.selectTab(MainTab.MUSIC)
-                                                }
-                                            },
-                                            onClose = {
-                                                viewModel.playerEngine.pause()
-                                                viewModel.playerEngine.setBackgroundAudioMode(false)
-                                            }
-                                        )
-                                    }
-
-                                    LiquidGlassBottomNavBar(
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    MiniPlayerOverlayHost(
+                                        viewModel = viewModel,
+                                        isFullScreenVideoOpen = isFullScreenVideoOpen,
+                                        isFloatingOverlayOpen = isFloatingOverlayOpen
+                                    )
+                                    StudioBottomNavBar(
                                         activeTab = activeTab,
                                         onSelectTab = viewModel::selectTab
                                     )
@@ -229,7 +202,7 @@ fun MSPlayerApp(
                         ) {
                             if (useNavigationRail && !isFullScreenVideoOpen && !isVaultOpen && !isInPipMode) {
                                 NavigationRail(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
+                                    containerColor = MaterialTheme.colorScheme.surface,
                                     modifier = Modifier.fillMaxHeight()
                                 ) {
                                     MainTab.entries.forEach { tab ->
@@ -250,51 +223,36 @@ fun MSPlayerApp(
                                 }
                             }
 
-                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                AnimatedContent(
-                                    targetState = activeTab,
-                                    transitionSpec = {
-                                        (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
-                                            scaleIn(initialScale = 0.985f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)))
-                                            .togetherWith(fadeOut(spring(stiffness = Spring.StiffnessMedium)))
-                                    },
-                                    label = "ms_tab_transition"
-                                ) { tab ->
-                                    when (tab) {
-                                        MainTab.HOME -> HomeTabScreen(
-                                            viewModel = viewModel,
-                                            onRequestAllPermissions = requestAllPermissions
-                                        )
-                                        MainTab.VIDEOS -> VideoTabScreen(
-                                            viewModel = viewModel,
-                                            onRequestAllPermissions = requestAllPermissions
-                                        )
-                                        MainTab.MUSIC -> MusicTabScreen(
-                                            viewModel = viewModel,
-                                            onRequestAllPermissions = requestAllPermissions
-                                        )
-                                        MainTab.FILES -> ToolsTabScreen(viewModel = viewModel)
-                                        MainTab.ME -> SettingsTabScreen(
-                                            viewModel = viewModel,
-                                            onRequestAllPermissions = requestAllPermissions
-                                        )
-                                    }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            ) {
+                                when (activeTab) {
+                                    MainTab.HOME -> HomeTabScreen(
+                                        viewModel = viewModel,
+                                        onRequestAllPermissions = requestAllPermissions
+                                    )
+                                    MainTab.VIDEOS -> VideoTabScreen(
+                                        viewModel = viewModel,
+                                        onRequestAllPermissions = requestAllPermissions
+                                    )
+                                    MainTab.MUSIC -> MusicTabScreen(
+                                        viewModel = viewModel,
+                                        onRequestAllPermissions = requestAllPermissions
+                                    )
+                                    MainTab.FILES -> ToolsTabScreen(viewModel = viewModel)
+                                    MainTab.ME -> SettingsTabScreen(
+                                        viewModel = viewModel,
+                                        onRequestAllPermissions = requestAllPermissions
+                                    )
                                 }
 
-                                if (useNavigationRail && showMiniPlayer) {
-                                    PersistentAudioMiniPlayer(
-                                        playbackState = playbackState,
-                                        onTogglePlayPause = { viewModel.playerEngine.togglePlayPause() },
-                                        onNext = { viewModel.playNextAudio() },
-                                        onOpenExpanded = {
-                                            if (playbackState.mediaType != MediaType.AUDIO) {
-                                                viewModel.expandFloatingWindow()
-                                            }
-                                        },
-                                        onClose = {
-                                            viewModel.playerEngine.pause()
-                                            viewModel.playerEngine.setBackgroundAudioMode(false)
-                                        },
+                                if (useNavigationRail) {
+                                    MiniPlayerOverlayHost(
+                                        viewModel = viewModel,
+                                        isFullScreenVideoOpen = isFullScreenVideoOpen,
+                                        isFloatingOverlayOpen = isFloatingOverlayOpen,
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
                                             .navigationBarsPadding()
@@ -317,15 +275,9 @@ fun MSPlayerApp(
                     )
                 }
 
-                // Draggable & Resizable In-App Floating Video Window
+                // Draggable & Resizable In-App Floating Video Window (isolated playbackState collector)
                 if (isFloatingOverlayOpen && !isFullScreenVideoOpen && !isInPipMode) {
-                    FloatingVideoOverlay(
-                        exoPlayer = viewModel.playerEngine.exoPlayer,
-                        playbackState = playbackState,
-                        onTogglePlayPause = { viewModel.playerEngine.togglePlayPause() },
-                        onExpand = { viewModel.expandFloatingWindow() },
-                        onClose = { viewModel.closeFloatingWindow() }
-                    )
+                    FloatingVideoOverlayHost(viewModel = viewModel)
                 }
 
                 // Full-Screen Gesture-Controlled HD/4K Video Player (never interrupted by ads)
@@ -359,6 +311,105 @@ fun MSPlayerApp(
     }
 }
 
+/**
+ * Isolated collector for playbackState so position ticks only recompose the mini player
+ * instead of triggering recomposition across the active tab screen.
+ */
+@Composable
+private fun MiniPlayerOverlayHost(
+    viewModel: MSPlayerViewModel,
+    isFullScreenVideoOpen: Boolean,
+    isFloatingOverlayOpen: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val showMiniPlayer = !isFullScreenVideoOpen &&
+        !isFloatingOverlayOpen &&
+        playbackState.currentUri != null &&
+        (playbackState.mediaType == MediaType.AUDIO || playbackState.isBackgroundAudioMode)
+
+    AnimatedVisibility(visible = showMiniPlayer, modifier = modifier) {
+        PersistentAudioMiniPlayer(
+            playbackState = playbackState,
+            onTogglePlayPause = { viewModel.playerEngine.togglePlayPause() },
+            onNext = { viewModel.playNextAudio() },
+            onOpenExpanded = {
+                if (playbackState.mediaType != MediaType.AUDIO) {
+                    viewModel.expandFloatingWindow()
+                } else {
+                    viewModel.selectTab(MainTab.MUSIC)
+                }
+            },
+            onClose = {
+                viewModel.playerEngine.pause()
+                viewModel.playerEngine.setBackgroundAudioMode(false)
+            }
+        )
+    }
+}
+
+@Composable
+private fun FloatingVideoOverlayHost(viewModel: MSPlayerViewModel) {
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    FloatingVideoOverlay(
+        exoPlayer = viewModel.playerEngine.exoPlayer,
+        playbackState = playbackState,
+        onTogglePlayPause = { viewModel.playerEngine.togglePlayPause() },
+        onExpand = { viewModel.expandFloatingWindow() },
+        onClose = { viewModel.closeFloatingWindow() }
+    )
+}
+
+@Composable
+private fun StudioBottomNavBar(
+    activeTab: MainTab,
+    onSelectTab: (MainTab) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(
+            thickness = 0.75.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+        )
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            windowInsets = WindowInsets.navigationBars
+        ) {
+            MainTab.entries.forEach { tab ->
+                val selected = activeTab == tab
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onSelectTab(tab) },
+                    icon = {
+                        Icon(
+                            imageVector = tabIcon(tab, selected),
+                            contentDescription = tabLabel(tab),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = tabLabel(tab),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    },
+                    alwaysShowLabel = true,
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun AppLockOverlay(
     biometricEnabled: Boolean,
@@ -373,13 +424,15 @@ private fun AppLockOverlay(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+            .background(MaterialTheme.colorScheme.background)
             .padding(24.dp)
             .testTag("app_lock_overlay")
     ) {
         LiquidGlassCard(
-            shape = RoundedCornerShape(28.dp),
-            modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth()
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier
+                .widthIn(max = 380.dp)
+                .fillMaxWidth()
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -391,7 +444,7 @@ private fun AppLockOverlay(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(16.dp))
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
@@ -416,7 +469,9 @@ private fun AppLockOverlay(
                     singleLine = true,
                     isError = errorText != null,
                     supportingText = errorText?.let { err -> { Text(err) } },
-                    modifier = Modifier.fillMaxWidth().testTag("app_lock_input")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("app_lock_input")
                 )
                 Spacer(Modifier.height(12.dp))
                 Button(
@@ -425,7 +480,9 @@ private fun AppLockOverlay(
                             errorText = "Incorrect credential"
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("app_lock_unlock_button")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("app_lock_unlock_button")
                 ) {
                     Text("Unlock MS Player")
                 }
@@ -455,80 +512,6 @@ private fun AppLockOverlay(
                         Icon(Icons.Filled.Fingerprint, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text("Use Biometrics")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LiquidGlassBottomNavBar(
-    activeTab: MainTab,
-    onSelectTab: (MainTab) -> Unit
-) {
-    LiquidGlassCard(
-        shape = RoundedCornerShape(28.dp),
-        tintAlpha = 0.74f,
-        borderWidth = 1.2.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp)
-        ) {
-            MainTab.entries.forEach { tab ->
-                val selected = activeTab == tab
-                val scale by animateFloatAsState(
-                    targetValue = if (selected) 1.05f else 0.96f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "nav_pill_scale"
-                )
-                val interaction = remember { MutableInteractionSource() }
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                            else Color.Transparent
-                        )
-                        .clickable(interactionSource = interaction, indication = null) {
-                            onSelectTab(tab)
-                        }
-                        .padding(vertical = 8.dp)
-                        .testTag("nav_tab_${tab.name.lowercase()}")
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = tabIcon(tab, selected),
-                            contentDescription = tabLabel(tab),
-                            tint = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(21.dp)
-                        )
-                        Text(
-                            text = tabLabel(tab),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
                     }
                 }
             }

@@ -27,6 +27,9 @@ interface MediaDao {
     @Query("SELECT * FROM media_items WHERE uri = :uri LIMIT 1")
     suspend fun getByUri(uri: String): MediaItemEntity?
 
+    @Query("SELECT uri FROM media_items")
+    suspend fun getAllUris(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(items: List<MediaItemEntity>): List<Long>
 

@@ -125,7 +125,7 @@ fun ThemeSelectionScreen(
                         selected = selectedMode == ThemeMode.DARK,
                         previewDark = true,
                         accent = selectedAccent,
-                        statusHint = "Deep OLED cinema glass theme",
+                        statusHint = "Deep obsidian studio dark theme",
                         onClick = { onSelectThemeMode(ThemeMode.DARK) }
                     )
                     ThemeOptionCard(
