@@ -1,4 +1,4 @@
-name: Build & Publish MS Player APK
+name: Build & Publish Release-Signed MS Player (APK & AAB)
 
 on:
   push:
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  build-release:
     runs-on: ubuntu-latest
 
     steps:
@@ -40,62 +40,98 @@ jobs:
           validate-wrappers: false
           gradle-version: '9.3.1'
 
-      - name: Ensure Debug Keystore
+      - name: Prepare Release Keystore (.jks)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ ! -f "debug.keystore" ]; then
+          KEYSTORE_FILE="${GITHUB_WORKSPACE}/my-upload-key.jks"
+          echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            echo "Decoding production .jks keystore from GitHub Secrets..."
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            echo "STORE_PASSWORD=${SECRET_STORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${SECRET_KEY_PASSWORD}" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=Production Upload Keystore (.jks)" >> "$GITHUB_ENV"
+          else
+            echo "GitHub signing secrets not set yet; generating a valid RSA-2048 .jks release keystore (alias: upload)..."
+            EPHEMERAL_PASS="msplayer_release_$(openssl rand -hex 12)"
+            echo "::add-mask::${EPHEMERAL_PASS}"
             keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
+              -storetype JKS \
+              -keystore "$KEYSTORE_FILE" \
+              -storepass "$EPHEMERAL_PASS" \
+              -alias upload \
+              -keypass "$EPHEMERAL_PASS" \
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+              -dname "CN=MS Player,OU=Musfikur07,O=MS Player,L=Dhaka,C=BD"
+            echo "STORE_PASSWORD=${EPHEMERAL_PASS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${EPHEMERAL_PASS}" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=Auto-Generated CI Release Keystore (.jks)" >> "$GITHUB_ENV"
           fi
 
-      - name: Build Debug APK
+      - name: Build Release-Signed APK & AAB
         run: |
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
           fi
           if [ -x "./gradlew" ] && ./gradlew --version >/dev/null 2>&1; then
-            ./gradlew assembleDebug --no-daemon --stacktrace
+            ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
           else
-            gradle assembleDebug --no-daemon --stacktrace
+            gradle assembleRelease bundleRelease --no-daemon --stacktrace
           fi
 
-      - name: Prepare Release APK
+      - name: Verify Release APK Signature & Prepare Store Artifacts
         run: |
-          mkdir -p release-apk
-          APK_FILE=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          mkdir -p release-artifacts
+          APK_FILE=$(find app/build/outputs/apk/release -name "*.apk" ! -name "*unsigned*" | head -n 1)
+          AAB_FILE=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+
           if [ -z "$APK_FILE" ]; then
-            echo "Error: No APK generated in app/build/outputs/apk/debug"
+            echo "Error: No signed release APK generated in app/build/outputs/apk/release"
+            ls -la app/build/outputs/apk/release || true
             exit 1
           fi
-          cp "$APK_FILE" release-apk/MS-Player-v2.0.0.apk
-          ls -lh release-apk/MS-Player-v2.0.0.apk
 
-      - name: Upload APK Artifact
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -name "apksigner" 2>/dev/null | sort -V | tail -n 1)
+          if [ -x "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK_FILE"
+          fi
+
+          cp "$APK_FILE" release-artifacts/MS-Player-v2.0.1-release.apk
+          if [ -n "$AAB_FILE" ]; then
+            cp "$AAB_FILE" release-artifacts/MS-Player-v2.0.1-release.aab
+          fi
+          ls -lh release-artifacts/
+
+      - name: Upload Release Artifacts (APK & AAB)
         uses: actions/upload-artifact@v4
         with:
-          name: MS-Player-APK-build-${{ github.run_number }}
-          path: release-apk/MS-Player-v2.0.0.apk
+          name: MS-Player-Release-v2.0.1-build-${{ github.run_number }}
+          path: release-artifacts/*
 
-      - name: Publish Latest APK to GitHub Releases
+      - name: Publish Release-Signed APK & AAB to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v2.0.0-build.{0}', github.run_number) }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v2.0.1-build.{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
-          name: MS Player v2.0.0 (Build ${{ github.run_number }})
+          name: MS Player v2.0.1 Release (Build ${{ github.run_number }})
           body: |
-            Automated Android APK build for **MS Player v2.0.0** (Developed by Musfikur07).
+            Automated **Release-Signed** Android build for **MS Player v2.0.1** (Developed by Musfikur07) — ready for **PhonePe Indus Appstore**.
+            - Build Tasks: `assembleRelease` & `bundleRelease` (**Release-Signed**)
+            - Signing: `${{ env.SIGNING_MODE }}`
             - Commit: `${{ github.sha }}`
-            - Includes Auto-Rotate, Light/Dark/System Theme System, Liquid Glass UI, Private Vault, and Media3/ExoPlayer.
+            - Store Ready: Zero test-ad banners in release builds, `network_security_config.xml`, ready-to-host `docs/privacy-policy.html`, lag-free Material 3 Studio UI for Android 10–16, Auto-Rotate, Light/Dark/System Theme, AES-256-GCM Private Vault, and Media3/ExoPlayer.
 
-            Download **`MS-Player-v2.0.0.apk`** below to install on Android 7.0+ (API 24+).
+            Download **`MS-Player-v2.0.1-release.apk`** (direct install / Indus Appstore) or **`MS-Player-v2.0.1-release.aab`** (store bundle) below.
           files: |
-            release-apk/MS-Player-v2.0.0.apk
+            release-artifacts/MS-Player-v2.0.1-release.apk
+            release-artifacts/MS-Player-v2.0.1-release.aab
           make_latest: 'true'
           fail_on_unmatched_files: true
         env:

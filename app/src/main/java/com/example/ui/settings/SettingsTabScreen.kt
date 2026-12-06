@@ -170,7 +170,7 @@ fun SettingsTabScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.width(8.dp))
-                            FormatBadge(text = "v2.0.0")
+                            FormatBadge(text = "v2.0.1")
                         }
                         Text(
                             text = "Native HD/4K Video & Hi-Res Audio Player",
@@ -711,7 +711,7 @@ fun SettingsTabScreen(
                 ) {
                     Column {
                         Text(
-                            text = "MS Player v2.0.0",
+                            text = "MS Player v2.0.1",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -790,7 +790,7 @@ fun SettingsTabScreen(
             title = { Text("Developed by $DEV_HANDLE") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("MS Player v2.0.0 is crafted as a fast, privacy-first HD/4K video and music player with encrypted Vault security and local Wi-Fi sharing.")
+                    Text("MS Player v2.0.1 is crafted as a fast, privacy-first HD/4K video and music player with encrypted Vault security and local Wi-Fi sharing.")
                     Text(
                         text = "Developer Handle: @$DEV_HANDLE",
                         style = MaterialTheme.typography.labelLarge,
@@ -902,7 +902,7 @@ fun SettingsTabScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Have a feature request, codec issue, or feedback for MS Player 2.0?")
                     Text(
-                        text = "Developer: $DEV_HANDLE\nVersion: 2.0.0 (Build 3)\nPackage: MS Player Native Android",
+                        text = "Developer: $DEV_HANDLE\nVersion: 2.0.1 (Build 4)\nPackage: MS Player Native Android",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

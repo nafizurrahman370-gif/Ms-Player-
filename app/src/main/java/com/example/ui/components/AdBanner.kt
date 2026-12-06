@@ -48,7 +48,8 @@ fun AdBanner(
     placementTag: String = "banner",
     modifier: Modifier = Modifier
 ) {
-    if (!AdConfig.ENABLE_ADMOB_BANNERS || !consentAccepted) {
+    val activeUnitId = AdConfig.activeBannerAdUnitId()
+    if (activeUnitId == null || !consentAccepted) {
         Spacer(modifier = Modifier.height(0.dp))
         return
     }
@@ -58,14 +59,14 @@ fun AdBanner(
     var adLoaded by remember(placementTag) { mutableStateOf(false) }
     var adFailed by remember(placementTag) { mutableStateOf(false) }
 
-    val adView = remember(context, placementTag, canLoadLiveSdk) {
+    val adView = remember(context, placementTag, canLoadLiveSdk, activeUnitId) {
         if (!canLoadLiveSdk) {
             null
         } else {
             runCatching {
                 AdView(context).apply {
                     setAdSize(AdSize.BANNER)
-                    adUnitId = AdConfig.TEST_BANNER_AD_UNIT_ID
+                    adUnitId = activeUnitId
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT

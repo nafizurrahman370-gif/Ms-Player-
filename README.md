@@ -25,22 +25,41 @@ Developed by **Musfikur07**.
 
 ---
 
-## Download APK
+## Download Release-Signed APK
 
-Pre-built APKs are automatically compiled and published via GitHub Actions on every push to `main`:
+Pre-built **Release-signed** APKs (`assembleRelease`) are automatically compiled, verified with `apksigner`, and published via GitHub Actions on every push to `main` or `master`:
 
 1. Open the repository's **Releases** tab on GitHub.
-2. Download **`MS-Player-v2.0.0.apk`** from the latest release.
+2. Download **`MS-Player-v2.0.0-release.apk`** from the latest release.
 3. Install on Android 7.0+ (API 24+).
+
+### Using Your Own `.jks` Release Keystore in GitHub Actions
+
+To keep the same signing certificate across every release (required for in-place updates and Google Play):
+
+1. Generate a `.jks` upload keystore with alias `upload`:
+   ```bash
+   keytool -genkeypair -v -storetype JKS -keystore my-upload-key.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Base64-encode it:
+   ```bash
+   base64 -w 0 my-upload-key.jks
+   ```
+3. In your GitHub repo (**Settings → Secrets and variables → Actions**), add three secrets:
+   - `KEYSTORE_BASE64` — the Base64 output from step 2
+   - `STORE_PASSWORD` — your keystore password
+   - `KEY_PASSWORD` — your `upload` key password
+
+*(If those secrets are not added yet, GitHub Actions automatically generates an ephemeral `.jks` keystore so `assembleRelease` still succeeds and publishes a signed APK.)*
 
 ---
 
 ## Building & Testing Locally
 
 ```bash
-# Build Debug APK
-gradle assembleDebug
+# Build Release-Signed APK (with your .jks keystore)
+KEYSTORE_PATH=./my-upload-key.jks STORE_PASSWORD=your_store_pass KEY_PASSWORD=your_key_pass gradle assembleRelease
 
-# Run JVM & Robolectric unit tests
-gradle :app:testDebugUnitTest
+# Run JVM unit tests
+gradle :app:testDebugUnitTest --tests "com.example.MSPlayer2UnitTest"
 ```

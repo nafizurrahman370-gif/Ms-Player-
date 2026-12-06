@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MS Player — Privacy Policy</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0d0f14;
+      --card: #161922;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #00e5ff;
+      --border: #2a3040;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f6f7fa;
+        --card: #ffffff;
+        --text: #0f172a;
+        --muted: #475569;
+        --accent: #007b8a;
+        --border: #e2e8f0;
+      }
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 24px 16px;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 24px;
+    }
+    h1 { margin-top: 0; font-size: 1.75rem; }
+    h2 { margin-top: 1.5rem; font-size: 1.15rem; color: var(--accent); }
+    p, li { color: var(--text); }
+    .meta { color: var(--muted); font-size: 0.9rem; margin-bottom: 1.5rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Privacy Policy for MS Player</h1>
+    <p class="meta">Effective Date: December 2026 &bull; Developer: Musfikur07 &bull; Package: <code>com.aistudio.msplayer.vqxkrm</code></p>
+
+    <p>MS Player is a local-first video and music player for Android. We respect your privacy and designed MS Player so your media library, playlists, playback history, and Private Vault remain stored on your device.</p>
+
+    <h2>1. Media &amp; Storage Permissions</h2>
+    <p>MS Player requests access to device video, audio, and image libraries (<code>READ_MEDIA_VIDEO</code>, <code>READ_MEDIA_AUDIO</code>, <code>READ_MEDIA_IMAGES</code>, or <code>READ_EXTERNAL_STORAGE</code> on Android 12 and below) solely to scan, index, and play your local files. We do not upload your media library, filenames, or playback history to any server.</p>
+
+    <h2>2. Private Vault Encryption</h2>
+    <p>Photos and videos moved into MS Player's Private Vault are encrypted locally on your device using AES-256-GCM with keys protected by Android Keystore. Vault PINs and passwords are stored only as salted PBKDF2-HMAC-SHA256 hashes. Temporary decrypted playback files are cleared when you exit the Vault.</p>
+
+    <h2>3. Local Wi-Fi File Share &amp; Network Features</h2>
+    <p>Network and Wi-Fi permissions are used exclusively for user-initiated features:</p>
+    <ul>
+      <li>Playing network video/audio streams (HLS, DASH, HTTP/HTTPS URLs) entered by you.</li>
+      <li>Searching and downloading optional subtitle files when requested by you.</li>
+      <li>Transferring files directly between devices over your local Wi-Fi network using a per-session authentication token.</li>
+    </ul>
+
+    <h2>4. Optional Advertising</h2>
+    <p>If banner advertising is enabled in a production release build and consented to in <strong>Me &rarr; Privacy &amp; Security</strong>, Google AdMob may collect standard advertising identifiers and diagnostic data in accordance with Google's Privacy Policy. You can disable banner ads anytime in Settings. Ads are never displayed during active video or audio playback.</p>
+
+    <h2>5. Data Retention &amp; Deletion</h2>
+    <p>All app data (library index, playlists, history, preferences, and encrypted vault items) is stored locally on your device. You can clear playback history and cache from <strong>Me &rarr; Storage &amp; Library</strong>, or uninstall MS Player to permanently remove all app-managed data.</p>
+
+    <h2>6. Children's Privacy</h2>
+    <p>MS Player is a general-audience media player and does not knowingly collect personal information from children.</p>
+
+    <h2>7. Contact</h2>
+    <p>For privacy questions or support regarding MS Player, contact the developer (<strong>Musfikur07</strong>) through the support email listed on the Indus Appstore listing.</p>
+  </main>
+</body>
+</html>
