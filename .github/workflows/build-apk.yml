@@ -51,7 +51,7 @@ jobs:
 
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
             echo "Decoding production .jks keystore from GitHub Secrets..."
-            echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > "$KEYSTORE_FILE"
             echo "STORE_PASSWORD=${SECRET_STORE_PASSWORD}" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=${SECRET_KEY_PASSWORD}" >> "$GITHUB_ENV"
             echo "SIGNING_MODE=Production Upload Keystore (.jks)" >> "$GITHUB_ENV"
