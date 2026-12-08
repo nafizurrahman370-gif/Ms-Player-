@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AccentPalette
+import com.example.data.model.AppFontStyle
 import com.example.data.model.DecoderMode
 import com.example.data.model.OrientationPreference
 import com.example.data.model.PlayerPreferences
@@ -35,6 +36,7 @@ class PreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DARK_THEME = booleanPreferencesKey("dark_theme")
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
+        val APP_FONT_STYLE = stringPreferencesKey("app_font_style")
         val VIDEO_GRID_VIEW = booleanPreferencesKey("video_grid_view")
         val SHOW_THUMBNAILS = booleanPreferencesKey("show_thumbnails")
         val DEFAULT_DECODER = stringPreferencesKey("default_decoder")
@@ -74,6 +76,9 @@ class PreferencesRepository(private val context: Context) {
             accentPalette = runCatching {
                 AccentPalette.valueOf(prefs[Keys.ACCENT_PALETTE] ?: AccentPalette.CYAN.name)
             }.getOrDefault(AccentPalette.CYAN),
+            appFontStyle = runCatching {
+                AppFontStyle.valueOf(prefs[Keys.APP_FONT_STYLE] ?: AppFontStyle.POPPINS.name)
+            }.getOrDefault(AppFontStyle.POPPINS),
             videoGridView = prefs[Keys.VIDEO_GRID_VIEW] ?: false,
             showThumbnails = prefs[Keys.SHOW_THUMBNAILS] ?: true,
             defaultDecoder = runCatching {
@@ -126,6 +131,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setAccentPalette(palette: AccentPalette) {
         context.msPrefsDataStore.edit { it[Keys.ACCENT_PALETTE] = palette.name }
+    }
+
+    suspend fun setAppFontStyle(style: AppFontStyle) {
+        context.msPrefsDataStore.edit { it[Keys.APP_FONT_STYLE] = style.name }
     }
 
     suspend fun setVideoGridView(grid: Boolean) {

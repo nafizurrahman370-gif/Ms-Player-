@@ -20,6 +20,7 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.local.TransferHistoryEntity
 import com.example.data.local.VaultItemEntity
 import com.example.data.model.AccentPalette
+import com.example.data.model.AppFontStyle
 import com.example.data.model.AudioBitrate
 import com.example.data.model.AudioOutputFormat
 import com.example.data.model.AudioTrackOption
@@ -968,6 +969,7 @@ class MSPlayerViewModel(application: Application) : AndroidViewModel(application
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
     fun setDarkTheme(enabled: Boolean) = viewModelScope.launch { preferencesRepository.setDarkTheme(enabled) }
     fun setAccentPalette(palette: AccentPalette) = viewModelScope.launch { preferencesRepository.setAccentPalette(palette) }
+    fun setAppFontStyle(style: AppFontStyle) = viewModelScope.launch { preferencesRepository.setAppFontStyle(style) }
     fun setVideoGridView(grid: Boolean) = viewModelScope.launch { preferencesRepository.setVideoGridView(grid) }
     fun setShowThumbnails(show: Boolean) = viewModelScope.launch { preferencesRepository.setShowThumbnails(show) }
     fun setDefaultDecoder(mode: DecoderMode) = viewModelScope.launch { preferencesRepository.setDefaultDecoder(mode) }

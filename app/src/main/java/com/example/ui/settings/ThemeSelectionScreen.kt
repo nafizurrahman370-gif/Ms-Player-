@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AccentPalette
+import com.example.data.model.AppFontStyle
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.theme.AlabasterCanvas
 import com.example.ui.theme.AlabasterSurface
@@ -50,6 +51,7 @@ import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.ObsidianCanvas
 import com.example.ui.theme.ObsidianSurfaceHigh
 import com.example.ui.theme.SlateWhite
+import com.example.ui.theme.previewFontFamilyFor
 import com.msplayer.shared.ThemeMode
 
 /**
@@ -60,8 +62,10 @@ import com.msplayer.shared.ThemeMode
 fun ThemeSelectionScreen(
     selectedMode: ThemeMode,
     selectedAccent: AccentPalette,
+    selectedFont: AppFontStyle = AppFontStyle.POPPINS,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectAccent: (AccentPalette) -> Unit,
+    onSelectFont: (AppFontStyle) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -192,6 +196,94 @@ fun ThemeSelectionScreen(
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // App Font Style Card with Live Typeface Previews
+            item(key = "theme_font_card") {
+                LiquidGlassCard(shape = RoundedCornerShape(22.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        Text(
+                            text = "App Font Style",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Active: ${selectedFont.label} — applies across every screen",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        AppFontStyle.entries.forEach { fontStyle ->
+                            val isSelected = selectedFont == fontStyle
+                            val previewFamily = previewFontFamilyFor(fontStyle)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        }
+                                    )
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        },
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable { onSelectFont(fontStyle) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .testTag("theme_screen_font_${fontStyle.name.lowercase()}")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Text(
+                                        text = "Aa",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontFamily = previewFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = fontStyle.label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontFamily = previewFamily,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = fontStyle.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = previewFamily,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                RadioButton(
+                                    selected = isSelected,
+                                    onClick = { onSelectFont(fontStyle) }
+                                )
                             }
                         }
                     }

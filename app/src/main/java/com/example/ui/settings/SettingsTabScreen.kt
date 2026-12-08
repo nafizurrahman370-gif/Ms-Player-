@@ -82,11 +82,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.AccentPalette
+import com.example.data.model.AppFontStyle
 import com.example.data.model.DecoderMode
 import com.example.data.model.OrientationPreference
 import com.example.ui.components.FormatBadge
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassPill
+import com.example.ui.theme.previewFontFamilyFor
 import com.example.util.FormatUtils
 import com.example.viewmodel.MSPlayerViewModel
 import com.msplayer.shared.ThemeMode
@@ -120,8 +122,10 @@ fun SettingsTabScreen(
         ThemeSelectionScreen(
             selectedMode = prefs.themeMode,
             selectedAccent = prefs.accentPalette,
+            selectedFont = prefs.appFontStyle,
             onSelectThemeMode = viewModel::setThemeMode,
             onSelectAccent = viewModel::setAccentPalette,
+            onSelectFont = viewModel::setAppFontStyle,
             onBack = { showThemeSelectionScreen = false }
         )
         return
@@ -423,6 +427,37 @@ fun SettingsTabScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "Active accent: ${prefs.accentPalette.label}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "App Font Style",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    AppFontStyle.entries.forEach { fontStyle ->
+                        FilterChip(
+                            selected = prefs.appFontStyle == fontStyle,
+                            onClick = { viewModel.setAppFontStyle(fontStyle) },
+                            label = {
+                                Text(
+                                    text = fontStyle.label,
+                                    fontFamily = previewFontFamilyFor(fontStyle)
+                                )
+                            },
+                            modifier = Modifier.testTag("settings_font_chip_${fontStyle.name.lowercase()}")
+                        )
+                    }
+                }
+                Text(
+                    text = "${prefs.appFontStyle.label} • ${prefs.appFontStyle.subtitle}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -11,10 +11,12 @@ import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.example.data.model.AccentPalette
+import com.example.data.model.AppFontStyle
 import com.msplayer.shared.ThemeMode
 
 val MSPlayerShapes = Shapes(
@@ -28,9 +30,11 @@ val MSPlayerShapes = Shapes(
 fun MSPlayerTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     accentPalette: AccentPalette = AccentPalette.CYAN,
+    appFontStyle: AppFontStyle = AppFontStyle.POPPINS,
     content: @Composable () -> Unit
 ) {
     val resolved = ThemeManager.rememberResolvedTheme(mode = themeMode, accentPalette = accentPalette)
+    val appTypography = remember(appFontStyle) { typographyFor(appFontStyle) }
     val view = LocalView.current
     if (!view.isInEditMode) {
         LaunchedEffect(resolved.isDark) {
@@ -61,7 +65,7 @@ fun MSPlayerTheme(
     ) {
         MaterialTheme(
             colorScheme = resolved.colorScheme,
-            typography = Typography,
+            typography = appTypography,
             shapes = MSPlayerShapes,
             content = content
         )

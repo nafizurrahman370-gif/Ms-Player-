@@ -166,7 +166,11 @@ fun MSPlayerApp(
         }
     }
 
-    MSPlayerTheme(themeMode = prefs.themeMode, accentPalette = prefs.accentPalette) {
+    MSPlayerTheme(
+        themeMode = prefs.themeMode,
+        accentPalette = prefs.accentPalette,
+        appFontStyle = prefs.appFontStyle
+    ) {
         Surface(
             color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxSize()

@@ -36,6 +36,15 @@ enum class AccentPalette(val label: String, val primaryHex: Long, val secondaryH
     AMBER("Cinema Gold", 0xFFF59E0B, 0xFFFB7185)
 }
 
+enum class AppFontStyle(val label: String, val subtitle: String) {
+    POPPINS("Poppins", "Crisp modern geometric studio font"),
+    INTER("Inter", "Clean precision sans-serif"),
+    MONTSERRAT("Montserrat", "Bold cinematic headline style"),
+    NUNITO("Nunito", "Smooth friendly rounded lettering"),
+    OUTFIT("Outfit Classic", "Original MS Player typography"),
+    SYSTEM("Device System", "Follows your phone's system font")
+}
+
 enum class OrientationPreference(val label: String) {
     AUTO("Auto Sensor"),
     LANDSCAPE("Landscape"),
@@ -169,6 +178,7 @@ data class PlayerPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val darkTheme: Boolean = true,
     val accentPalette: AccentPalette = AccentPalette.CYAN,
+    val appFontStyle: AppFontStyle = AppFontStyle.POPPINS,
     val videoGridView: Boolean = false,
     val showThumbnails: Boolean = true,
     val defaultDecoder: DecoderMode = DecoderMode.HW_PLUS,
