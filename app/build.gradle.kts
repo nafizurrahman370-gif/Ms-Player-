@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.msplayer.vqxkrm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
-    versionName = "2.0.1"
+    versionCode = 5
+    versionName = "2.0.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -40,16 +40,58 @@ android {
     }
   }
 
+  fun readAdMobConfig(name: String): String {
+    val raw = (project.findProperty(name) as? String)
+      ?.takeIf { it.isNotBlank() }
+      ?: System.getenv(name)
+      ?: ""
+    return raw.trim().replace("\"", "")
+  }
+
+  val prodAdMobAppId = readAdMobConfig("ADMOB_APP_ID")
+  val prodAdMobBannerId = readAdMobConfig("ADMOB_BANNER_ID")
+  val prodAdMobInterstitialId = readAdMobConfig("ADMOB_INTERSTITIAL_ID")
+  val prodAdMobRewardedId = readAdMobConfig("ADMOB_REWARDED_ID")
+  val prodAdMobAppOpenId = readAdMobConfig("ADMOB_APP_OPEN_ID")
+  val hasValidProdAdMobConfig =
+    prodAdMobAppId.isNotBlank() &&
+      !prodAdMobAppId.startsWith("ca-app-pub-3940256099942544") &&
+      (
+        prodAdMobBannerId.isNotBlank() ||
+          prodAdMobInterstitialId.isNotBlank() ||
+          prodAdMobRewardedId.isNotBlank() ||
+          prodAdMobAppOpenId.isNotBlank()
+      )
+
   buildTypes {
     release {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      // Release uses production AdMob IDs supplied via environment / Gradle properties.
+      // When omitted, ADMOB_ADS_ENABLED stays false so MobileAds never initializes or requests ads.
+      manifestPlaceholders["admobAppId"] = prodAdMobAppId.ifBlank { "ca-app-pub-3940256099942544~3347511713" }
+      buildConfigField("boolean", "ADMOB_TEST_MODE", "false")
+      buildConfigField("boolean", "ADMOB_ADS_ENABLED", hasValidProdAdMobConfig.toString())
+      buildConfigField("String", "ADMOB_APP_ID", "\"$prodAdMobAppId\"")
+      buildConfigField("String", "ADMOB_BANNER_ID", "\"$prodAdMobBannerId\"")
+      buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"$prodAdMobInterstitialId\"")
+      buildConfigField("String", "ADMOB_REWARDED_ID", "\"$prodAdMobRewardedId\"")
+      buildConfigField("String", "ADMOB_APP_OPEN_ID", "\"$prodAdMobAppOpenId\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      // Development uses official Google AdMob Demo IDs exclusively.
+      manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+      buildConfigField("boolean", "ADMOB_TEST_MODE", "true")
+      buildConfigField("boolean", "ADMOB_ADS_ENABLED", "true")
+      buildConfigField("String", "ADMOB_APP_ID", "\"ca-app-pub-3940256099942544~3347511713\"")
+      buildConfigField("String", "ADMOB_BANNER_ID", "\"ca-app-pub-3940256099942544/9214589741\"")
+      buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"ca-app-pub-3940256099942544/1033173712\"")
+      buildConfigField("String", "ADMOB_REWARDED_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
+      buildConfigField("String", "ADMOB_APP_OPEN_ID", "\"ca-app-pub-3940256099942544/9257395921\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
@@ -139,6 +181,7 @@ dependencies {
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.play.services.ads)
+  implementation(libs.user.messaging.platform)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   implementation(libs.zxing.core)

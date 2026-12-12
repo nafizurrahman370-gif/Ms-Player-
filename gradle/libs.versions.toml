@@ -110,6 +110,7 @@ androidx-biometric = { group = "androidx.biometric", name = "biometric", version
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
 play-services-ads = { group = "com.google.android.gms", name = "play-services-ads", version = "23.6.0" }
+user-messaging-platform = { group = "com.google.android.ump", name = "user-messaging-platform", version = "3.0.0" }
 
 
 [plugins]

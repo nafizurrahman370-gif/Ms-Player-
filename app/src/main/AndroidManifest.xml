@@ -52,10 +52,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
 
-        <!-- Official Google AdMob Test Application ID (replace with your production AdMob App ID before store release) -->
+        <!-- Build-variant AdMob App ID (Debug: official Google demo ID; Release: injected production ADMOB_APP_ID) -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="${admobAppId}" />
         <meta-data
             android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT"
             android:value="true" />

@@ -1,5 +1,6 @@
 package com.example.ui.settings
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -29,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CleaningServices
@@ -85,6 +87,7 @@ import com.example.data.model.AccentPalette
 import com.example.data.model.AppFontStyle
 import com.example.data.model.DecoderMode
 import com.example.data.model.OrientationPreference
+import com.example.monetization.AdMobConfig
 import com.example.ui.components.FormatBadge
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassPill
@@ -110,10 +113,13 @@ fun SettingsTabScreen(
     val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
     val hasVideoPermission by viewModel.hasVideoPermission.collectAsStateWithLifecycle()
     val hasAudioPermission by viewModel.hasAudioPermission.collectAsStateWithLifecycle()
+    val consentState by viewModel.consentState.collectAsStateWithLifecycle()
+    val premiumState by viewModel.premiumState.collectAsStateWithLifecycle()
 
     var showThemeSelectionScreen by remember { mutableStateOf(false) }
     var showDeveloperModal by remember { mutableStateOf(false) }
     var showPrivacyPolicyModal by remember { mutableStateOf(false) }
+    var showAdInfoModal by remember { mutableStateOf(false) }
     var showLicensesModal by remember { mutableStateOf(false) }
     var showContactModal by remember { mutableStateOf(false) }
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
@@ -174,7 +180,7 @@ fun SettingsTabScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.width(8.dp))
-                            FormatBadge(text = "v2.0.1")
+                            FormatBadge(text = "v2.0.2")
                         }
                         Text(
                             text = "Native HD/4K Video & Hi-Res Audio Player",
@@ -593,12 +599,79 @@ fun SettingsTabScreen(
                     checked = prefs.appLockEnabled,
                     onCheckedChange = viewModel::setAppLockEnabled
                 )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
                 SettingsToggleRow(
-                    title = "Non-Intrusive AdMob Banners",
-                    subtitle = "Allow compliant banner slots on browsing tabs (never during playback)",
-                    checked = prefs.adConsentAccepted,
-                    onCheckedChange = viewModel::setAdConsent
+                    title = "Enable Advertisements",
+                    subtitle = if (premiumState.isAdFree) {
+                        "Disabled automatically by your active Premium plan"
+                    } else {
+                        "Show non-intrusive adaptive banners on browsing tabs only (never over video or audio playback)"
+                    },
+                    checked = prefs.adConsentAccepted && !premiumState.isAdFree,
+                    onCheckedChange = { enabled ->
+                        if (!premiumState.isAdFree) {
+                            viewModel.setAdConsent(enabled)
+                        }
+                    }
                 )
+
+                Spacer(Modifier.height(6.dp))
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(12.dp)
+                        .testTag("settings_consent_status_card")
+                ) {
+                    Text(
+                        text = "Consent Status: ${consentState.consentStatus.label}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Personalization: ${if (consentState.personalizedAdsAllowed) "Consent-Based" else "Non-Personalized (NPA)"} • Plan: ${premiumState.statusLabel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = AdMobConfig.configurationStatusLabel(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val activity = context as? Activity
+                            if (activity != null) {
+                                viewModel.openPrivacyOptions(activity)
+                            } else {
+                                viewModel.emitMessage("Unable to open Privacy Options from this context")
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_privacy_options_button")
+                    ) {
+                        Text(if (consentState.privacyOptionsRequired) "Privacy Options" else "Check Consent")
+                    }
+                    OutlinedButton(
+                        onClick = { showAdInfoModal = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_ad_info_button")
+                    ) {
+                        Text("Ad Information")
+                    }
+                }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
@@ -746,7 +819,7 @@ fun SettingsTabScreen(
                 ) {
                     Column {
                         Text(
-                            text = "MS Player v2.0.1",
+                            text = "MS Player v2.0.2",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -825,7 +898,7 @@ fun SettingsTabScreen(
             title = { Text("Developed by $DEV_HANDLE") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("MS Player v2.0.1 is crafted as a fast, privacy-first HD/4K video and music player with encrypted Vault security and local Wi-Fi sharing.")
+                    Text("MS Player v2.0.2 is crafted as a fast, privacy-first HD/4K video and music player with encrypted Vault security, UMP consent privacy controls, and local Wi-Fi sharing.")
                     Text(
                         text = "Developer Handle: @$DEV_HANDLE",
                         style = MaterialTheme.typography.labelLarge,
@@ -937,7 +1010,7 @@ fun SettingsTabScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Have a feature request, codec issue, or feedback for MS Player 2.0?")
                     Text(
-                        text = "Developer: $DEV_HANDLE\nVersion: 2.0.1 (Build 4)\nPackage: MS Player Native Android",
+                        text = "Developer: $DEV_HANDLE\nVersion: 2.0.2 (Build 5)\nPackage: com.aistudio.msplayer.vqxkrm",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -974,6 +1047,53 @@ fun SettingsTabScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showClearHistoryConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    // Advertising Information Modal
+    if (showAdInfoModal) {
+        AlertDialog(
+            onDismissRequest = { showAdInfoModal = false },
+            icon = { Icon(Icons.Filled.Campaign, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("Advertising Information") },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = "Placement Policy",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("Adaptive banner advertisements appear strictly inside browsing tabs when enabled. MS Player never places ads over video playback, audio playback, or background media controls.")
+
+                    Text(
+                        text = "Consent & Non-Personalized Ads",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("Consent is managed via Google UMP. If regional consent does not allow ad personalization, MS Player automatically requests Non-Personalized Ads (NPA). You can update your choice anytime under Privacy Options.")
+
+                    Text(
+                        text = "Active Formats & Networks",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "• Mode: ${AdMobConfig.configurationStatusLabel()}\n" +
+                            "• Banner Ads: ${if (AdMobConfig.BANNER_ADS_ENABLED) "Enabled (Browsing Only)" else "Disabled"}\n" +
+                            "• Interstitial / Rewarded / App-Open: Disabled by default\n" +
+                            "• Mediation Networks: ${viewModel.monetizationManager.mediationRegistry.activePartnersSummary()}\n" +
+                            "• Entitlement Plan: ${premiumState.statusLabel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAdInfoModal = false }) { Text("Close") }
             }
         )
     }

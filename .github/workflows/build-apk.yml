@@ -75,6 +75,12 @@ jobs:
           fi
 
       - name: Build Release-Signed APK & AAB
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_BANNER_ID: ${{ secrets.ADMOB_BANNER_ID }}
+          ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID }}
+          ADMOB_REWARDED_ID: ${{ secrets.ADMOB_REWARDED_ID }}
+          ADMOB_APP_OPEN_ID: ${{ secrets.ADMOB_APP_OPEN_ID }}
         run: |
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
@@ -103,35 +109,35 @@ jobs:
             "$APKSIGNER" verify --print-certs "$APK_FILE"
           fi
 
-          cp "$APK_FILE" release-artifacts/MS-Player-v2.0.1-release.apk
+          cp "$APK_FILE" release-artifacts/MS-Player-v2.0.2-release.apk
           if [ -n "$AAB_FILE" ]; then
-            cp "$AAB_FILE" release-artifacts/MS-Player-v2.0.1-release.aab
+            cp "$AAB_FILE" release-artifacts/MS-Player-v2.0.2-release.aab
           fi
           ls -lh release-artifacts/
 
       - name: Upload Release Artifacts (APK & AAB)
         uses: actions/upload-artifact@v4
         with:
-          name: MS-Player-Release-v2.0.1-build-${{ github.run_number }}
+          name: MS-Player-Release-v2.0.2-build-${{ github.run_number }}
           path: release-artifacts/*
 
       - name: Publish Release-Signed APK & AAB to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v2.0.1-build.{0}', github.run_number) }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v2.0.2-build.{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
-          name: MS Player v2.0.1 Release (Build ${{ github.run_number }})
+          name: MS Player v2.0.2 Release (Build ${{ github.run_number }})
           body: |
-            Automated **Release-Signed** Android build for **MS Player v2.0.1** (Developed by Musfikur07) — ready for **PhonePe Indus Appstore**.
+            Automated **Release-Signed** Android build for **MS Player v2.0.2** (versionCode 5 • Developed by Musfikur07) — ready for **PhonePe Indus Appstore** & Android distribution.
             - Build Tasks: `assembleRelease` & `bundleRelease` (**Release-Signed**)
             - Signing: `${{ env.SIGNING_MODE }}`
             - Commit: `${{ github.sha }}`
-            - Store Ready: Zero test-ad banners in release builds, `network_security_config.xml`, ready-to-host `docs/privacy-policy.html`, lag-free Material 3 Studio UI for Android 10–16, Auto-Rotate, Light/Dark/System Theme, AES-256-GCM Private Vault, and Media3/ExoPlayer.
+            - Highlights: Centralized AdMob configuration with separate debug/release IDs, Anchored Adaptive Banners (browsing tabs only, zero playback overlap), Google UMP Consent & Privacy Options, modular AdMob Mediation registry, store-agnostic Premium entitlement interface, App Font selector, and Material 3 Studio UI.
 
-            Download **`MS-Player-v2.0.1-release.apk`** (direct install / Indus Appstore) or **`MS-Player-v2.0.1-release.aab`** (store bundle) below.
+            Download **`MS-Player-v2.0.2-release.apk`** (direct install / Indus Appstore) or **`MS-Player-v2.0.2-release.aab`** (store bundle) below.
           files: |
-            release-artifacts/MS-Player-v2.0.1-release.apk
-            release-artifacts/MS-Player-v2.0.1-release.aab
+            release-artifacts/MS-Player-v2.0.2-release.apk
+            release-artifacts/MS-Player-v2.0.2-release.aab
           make_latest: 'true'
           fail_on_unmatched_files: true
         env:

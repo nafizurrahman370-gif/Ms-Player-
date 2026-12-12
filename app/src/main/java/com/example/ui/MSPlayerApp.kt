@@ -60,6 +60,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +84,8 @@ import com.example.data.model.MediaType
 import com.example.data.model.OrientationPreference
 import com.example.ui.components.FloatingVideoOverlay
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.LocalMonetizationManager
+import com.example.ui.components.LocalPlaybackBlocksBanners
 import com.example.ui.components.PersistentAudioMiniPlayer
 import com.example.ui.home.HomeTabScreen
 import com.example.ui.music.MusicTabScreen
@@ -107,6 +110,7 @@ fun MSPlayerApp(
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
     val isFullScreenVideoOpen by viewModel.isFullScreenVideoOpen.collectAsStateWithLifecycle()
     val isFloatingOverlayOpen by viewModel.isFloatingOverlayOpen.collectAsStateWithLifecycle()
+    val isAudioPlaybackActive by viewModel.isAudioPlaybackActive.collectAsStateWithLifecycle()
     val isVaultOpen by viewModel.isVaultScreenOpen.collectAsStateWithLifecycle()
     val isAppLockGateOpen by viewModel.isAppLockGateOpen.collectAsStateWithLifecycle()
 
@@ -166,15 +170,19 @@ fun MSPlayerApp(
         }
     }
 
-    MSPlayerTheme(
-        themeMode = prefs.themeMode,
-        accentPalette = prefs.accentPalette,
-        appFontStyle = prefs.appFontStyle
+    CompositionLocalProvider(
+        LocalMonetizationManager provides viewModel.monetizationManager,
+        LocalPlaybackBlocksBanners provides (isFullScreenVideoOpen || isFloatingOverlayOpen || isAudioPlaybackActive)
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.background,
-            modifier = Modifier.fillMaxSize()
+        MSPlayerTheme(
+            themeMode = prefs.themeMode,
+            accentPalette = prefs.accentPalette,
+            appFontStyle = prefs.appFontStyle
         ) {
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                modifier = Modifier.fillMaxSize()
+            ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val useNavigationRail = maxWidth >= 600.dp
@@ -312,6 +320,7 @@ fun MSPlayerApp(
                 }
             }
         }
+    }
     }
 }
 

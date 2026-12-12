@@ -134,4 +134,100 @@ class MSPlayer2UnitTest {
         assertEquals("02:05", com.msplayer.shared.SharedMediaFormatter.formatDuration(125_000L))
         assertEquals("4K UHD", com.msplayer.shared.SharedMediaFormatter.resolutionLabel(3840, 2160))
     }
+
+    @Test
+    fun `AdMobConfig enforces strict test vs production ID separation and keeps optional formats off by default`() {
+        val demoAppId = com.example.monetization.AdMobConfig.OFFICIAL_DEMO_APP_ID
+        val demoBannerId = com.example.monetization.AdMobConfig.OFFICIAL_DEMO_BANNER_ID
+        val fakeProdAppId = "ca-app-pub-1234567890123456~1234567890"
+        val fakeProdBannerId = "ca-app-pub-1234567890123456/0987654321"
+
+        assertTrue(com.example.monetization.AdMobConfig.isValidAppId(demoAppId))
+        assertTrue(com.example.monetization.AdMobConfig.isValidAdUnitId(demoBannerId))
+        assertTrue(com.example.monetization.AdMobConfig.isOfficialGoogleTestId(demoAppId))
+        assertFalse(com.example.monetization.AdMobConfig.isOfficialGoogleTestId(fakeProdAppId))
+
+        // Debug mode accepts official demo IDs and rejects production IDs
+        assertTrue(com.example.monetization.AdMobConfig.isAllowedForCurrentBuild(demoAppId, demoBannerId, testMode = true))
+        assertFalse(com.example.monetization.AdMobConfig.isAllowedForCurrentBuild(fakeProdAppId, fakeProdBannerId, testMode = true))
+
+        // Release mode rejects official demo IDs and empty placeholders, and accepts real production IDs
+        assertFalse(com.example.monetization.AdMobConfig.isAllowedForCurrentBuild(demoAppId, demoBannerId, testMode = false))
+        assertFalse(com.example.monetization.AdMobConfig.isAllowedForCurrentBuild("", "", testMode = false))
+        assertTrue(com.example.monetization.AdMobConfig.isAllowedForCurrentBuild(fakeProdAppId, fakeProdBannerId, testMode = false))
+
+        // Optional ad formats remain strictly disabled by default
+        assertFalse(com.example.monetization.AdMobConfig.INTERSTITIAL_ADS_ENABLED)
+        assertFalse(com.example.monetization.AdMobConfig.REWARDED_ADS_ENABLED)
+        assertFalse(com.example.monetization.AdMobConfig.APP_OPEN_ADS_ENABLED)
+    }
+
+    @Test
+    fun `AdDisplayPolicy, PremiumEntitlementProvider, and AdMediationRegistry uphold playback, consent, and free defaults`() {
+        // Browsing ads are allowed only when enabled, consented, non-premium, and not playing media
+        assertTrue(
+            com.example.monetization.AdDisplayPolicy.canShowBrowsingAd(
+                buildAdsEnabled = true,
+                hasActiveUnitId = true,
+                userAdsEnabled = true,
+                isPremiumAdFree = false,
+                canRequestConsentAds = true,
+                isVideoPlaybackOpen = false
+            )
+        )
+        // Blocked during playback, when user disables ads, when UMP consent disallows, or for premium users
+        assertFalse(
+            com.example.monetization.AdDisplayPolicy.canShowBrowsingAd(
+                buildAdsEnabled = true,
+                hasActiveUnitId = true,
+                userAdsEnabled = true,
+                isPremiumAdFree = false,
+                canRequestConsentAds = true,
+                isVideoPlaybackOpen = true
+            )
+        )
+        assertFalse(
+            com.example.monetization.AdDisplayPolicy.canShowBrowsingAd(
+                buildAdsEnabled = true,
+                hasActiveUnitId = true,
+                userAdsEnabled = false,
+                isPremiumAdFree = false,
+                canRequestConsentAds = true,
+                isVideoPlaybackOpen = false
+            )
+        )
+        assertFalse(
+            com.example.monetization.AdDisplayPolicy.canShowBrowsingAd(
+                buildAdsEnabled = true,
+                hasActiveUnitId = true,
+                userAdsEnabled = true,
+                isPremiumAdFree = true,
+                canRequestConsentAds = true,
+                isVideoPlaybackOpen = false
+            )
+        )
+        assertFalse(
+            com.example.monetization.AdDisplayPolicy.canShowBrowsingAd(
+                buildAdsEnabled = true,
+                hasActiveUnitId = true,
+                userAdsEnabled = true,
+                isPremiumAdFree = false,
+                canRequestConsentAds = false,
+                isVideoPlaybackOpen = false
+            )
+        )
+
+        // Default entitlement provider never grants insecure local premium unlock
+        val entitlement = com.example.monetization.StandardFreeEntitlementProvider()
+        assertFalse(entitlement.entitlementState.value.isPremiumActive)
+        assertFalse(entitlement.entitlementState.value.isAdFree)
+        assertFalse(entitlement.hasFeature(com.example.monetization.PremiumFeature.AD_FREE_BROWSING))
+
+        // Mediation registry runs independently with AdMob Direct active and optional partners unbundled
+        val registry = com.example.monetization.AdMediationRegistry()
+        val snapshots = registry.getSnapshots()
+        val admob = snapshots.first { it.partnerId == com.example.monetization.MediationPartnerId.ADMOB_DIRECT }
+        assertEquals(com.example.monetization.MediationAdapterState.READY, admob.state)
+        assertTrue(registry.activePartnersSummary().contains("Google AdMob"))
+    }
 }

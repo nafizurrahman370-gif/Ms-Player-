@@ -1,5 +1,6 @@
 package com.example.viewmodel
 
+import android.app.Activity
 import android.app.Application
 import android.database.ContentObserver
 import android.net.Uri
@@ -39,6 +40,9 @@ import com.example.data.model.VaultLockType
 import com.example.data.model.VideoMetadataDetails
 import com.example.data.repository.MediaRepository
 import com.msplayer.shared.ThemeMode
+import com.example.monetization.ConsentUiState
+import com.example.monetization.MonetizationManager
+import com.example.monetization.PremiumEntitlementState
 import com.example.player.MSPlayerEngine
 import com.example.player.PlaybackUiState
 import com.example.player.SubtitleParser
@@ -59,7 +63,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -102,6 +108,7 @@ class MSPlayerViewModel(application: Application) : AndroidViewModel(application
     val playerEngine = MSPlayerEngine(application)
     val downloadEngine = DownloadManagerEngine(db.toolsDao(), mediaRepository)
     val transferServer = LocalTransferServer(application)
+    val monetizationManager = MonetizationManager(application)
 
     val preferences: StateFlow<PlayerPreferences> = preferencesRepository.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlayerPreferences())
@@ -145,6 +152,14 @@ class MSPlayerViewModel(application: Application) : AndroidViewModel(application
     val playbackState: StateFlow<PlaybackUiState> = playerEngine.playbackState
     val equalizerState: StateFlow<EqualizerState> = playerEngine.equalizerState
     val transferState: StateFlow<TransferServerState> = transferServer.state
+    val consentState: StateFlow<ConsentUiState> = monetizationManager.consentState
+    val premiumState: StateFlow<PremiumEntitlementState> = monetizationManager.entitlementState
+
+    // Distinct boolean state so browsing screens never recompose on 250ms playback ticks
+    val isAudioPlaybackActive: StateFlow<Boolean> = playbackState
+        .map { it.isPlaying && (it.mediaType == MediaType.AUDIO || it.isBackgroundAudioMode) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val _activeTab = MutableStateFlow(MainTab.HOME)
     val activeTab: StateFlow<MainTab> = _activeTab.asStateFlow()
@@ -992,7 +1007,25 @@ class MSPlayerViewModel(application: Application) : AndroidViewModel(application
         preferencesRepository.setAppLockEnabled(enabled)
     }
 
-    fun setAdConsent(accepted: Boolean) = viewModelScope.launch { preferencesRepository.setAdConsent(accepted) }
+    fun onActivityLaunchConsent(activity: Activity) {
+        viewModelScope.launch {
+            val initialPrefs = preferencesRepository.preferencesFlow.first()
+            monetizationManager.onAppLaunch(activity, userAdsEnabled = initialPrefs.adConsentAccepted)
+        }
+    }
+
+    fun openPrivacyOptions(activity: Activity) {
+        monetizationManager.consentManager.showPrivacyOptionsForm(activity) { message ->
+            emitMessage(message)
+        }
+    }
+
+    fun setAdConsent(accepted: Boolean) = viewModelScope.launch {
+        preferencesRepository.setAdConsent(accepted)
+        if (accepted) {
+            monetizationManager.initializeMobileAdsIfNeeded()
+        }
+    }
     fun toggleExcludedFolder(folderName: String) = viewModelScope.launch {
         preferencesRepository.toggleExcludedFolder(folderName)
     }
@@ -1024,6 +1057,7 @@ class MSPlayerViewModel(application: Application) : AndroidViewModel(application
         mediaRepository.wipeVaultTempCache()
         transferServer.stopSharing()
         transferServer.cancelReceive()
+        monetizationManager.release()
         playerEngine.release()
     }
 }
